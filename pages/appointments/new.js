@@ -1,0 +1,874 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import ReceptionLayout from '@/components/layout/ReceptionLayout';
+import { useAuth } from '@/context/AuthContext';
+import { useRouter } from 'next/router';
+import {
+  CalendarPlus,
+  User,
+  Stethoscope,
+  Calendar,
+  DollarSign,
+  Search,
+  MessageCircle,
+} from 'lucide-react';
+import {
+  collection,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  doc,
+  updateDoc,
+  arrayUnion,
+  serverTimestamp,
+  limit,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import {
+  formatCurrency,
+  getTodayString,
+  format12h,
+  BOOKING_TYPES,
+  FAMILY_RELATIONS,
+  DEFAULT_TIME_SLOTS,
+} from '@/lib/utils';
+import {
+  normalizeEgyptianPhone,
+  buildBookingWhatsAppMessage,
+  sendOrOpenWhatsAppNotification,
+} from '@/lib/wapilot';
+
+export default function BookNewAppointmentPage() {
+  const router = useRouter();
+  const {
+    user,
+    profile,
+    centerId,
+    centerName,
+    centerDoctors,
+    centerPackages,
+    centerRooms,
+  } = useAuth();
+
+  const [patients, setPatients] = useState([]);
+  const [patientSearch, setPatientSearch] = useState('');
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [patientName, setPatientName] = useState('');
+  const [patientPhone, setPatientPhone] = useState('');
+  const [familyRelation, setFamilyRelation] = useState('himself');
+  const [diagnosisOrReason, setDiagnosisOrReason] = useState('');
+
+  // Doctor & Room Selection
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [assignedRoom, setAssignedRoom] = useState('');
+
+  // Booking Type & Package
+  const [bookingType, setBookingType] = useState('session');
+  const [selectedPackageId, setSelectedPackageId] = useState('');
+
+  // Date & Time
+  const [date, setDate] = useState(getTodayString());
+  const [time, setTime] = useState('11:00');
+  const [bookedSlots, setBookedSlots] = useState([]);
+
+  // Financials & Reception Collection
+  const [sessionFee, setSessionFee] = useState('350');
+  const [extraCost, setExtraCost] = useState('0');
+  const [paymentStatus, setPaymentStatus] = useState('paid');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [sendWhatsApp, setSendWhatsApp] = useState(true);
+  const [notes, setNotes] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (router.query.doctorId && centerDoctors.length > 0) {
+      const targetDoc = centerDoctors.find(
+        (d) => (d.uid || d.id) === router.query.doctorId
+      );
+      if (targetDoc) {
+        setSelectedDoctorId(targetDoc.uid || targetDoc.id);
+        if (targetDoc.assignedRoom) setAssignedRoom(targetDoc.assignedRoom);
+        return;
+      }
+    }
+    if (centerDoctors.length > 0 && !selectedDoctorId) {
+      const firstDoc = centerDoctors[0];
+      setSelectedDoctorId(firstDoc.uid || firstDoc.id);
+      if (firstDoc.assignedRoom) {
+        setAssignedRoom(firstDoc.assignedRoom);
+      }
+    }
+    if (centerRooms.length > 0 && !assignedRoom) {
+      setAssignedRoom(centerRooms[0].name);
+    }
+  }, [centerDoctors, centerRooms, router.query.doctorId]);
+
+  useEffect(() => {
+    if (router.query.patientId && patients.length > 0 && !selectedPatientId) {
+      const found = patients.find((p) => p.id === router.query.patientId);
+      if (found) {
+        handleSelectExistingPatient(found);
+      }
+    }
+  }, [router.query.patientId, patients]);
+
+  useEffect(() => {
+    async function loadPatients() {
+      if (!user) return;
+      try {
+        const map = new Map();
+        if (centerId) {
+          const snapC = await getDocs(
+            query(collection(db, 'patients'), where('centerId', '==', centerId), limit(100))
+          ).catch(() => ({ docs: [] }));
+          snapC.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        }
+
+        const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
+        for (const dId of docIds.slice(0, 8)) {
+          const snapD = await getDocs(
+            query(
+              collection(db, 'patients'),
+              where('associatedDoctors', 'array-contains', dId),
+              limit(60)
+            )
+          ).catch(() => ({ docs: [] }));
+          snapD.docs.forEach((d) => {
+            if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
+          });
+        }
+
+        if (map.size === 0) {
+          const fallbackSnap = await getDocs(query(collection(db, 'patients'), limit(60))).catch(
+            () => ({ docs: [] })
+          );
+          fallbackSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        }
+
+        setPatients(Array.from(map.values()));
+      } catch (err) {
+        console.warn('Error loading patients:', err);
+      }
+    }
+    loadPatients();
+  }, [user, centerId, centerDoctors.length]);
+
+  useEffect(() => {
+    async function loadBookedSlots() {
+      if (!selectedDoctorId || !date) return;
+      try {
+        const [s1, s2] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('doctorId', '==', selectedDoctorId),
+              where('date', '==', date)
+            )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('doctorUID', '==', selectedDoctorId),
+              where('date', '==', date)
+            )
+          ).catch(() => ({ docs: [] })),
+        ]);
+        const slots = new Set();
+        [...s1.docs, ...s2.docs].forEach((d) => {
+          const data = d.data();
+          if (data.status !== 'cancelled' && data.time) {
+            slots.add(data.time);
+          }
+        });
+        setBookedSlots(Array.from(slots));
+      } catch (_) {}
+    }
+    loadBookedSlots();
+  }, [selectedDoctorId, date]);
+
+  const handleSelectBookingType = (typeObj) => {
+    setBookingType(typeObj.id);
+    if (typeObj.id !== 'package_session') {
+      setSelectedPackageId('');
+      setSessionFee(String(typeObj.defaultPrice));
+    } else if (centerPackages.length > 0) {
+      const firstPkg = centerPackages[0];
+      setSelectedPackageId(firstPkg.id);
+      setSessionFee(String(firstPkg.price || 0));
+    }
+  };
+
+  const handleSelectPackage = (pkg) => {
+    setSelectedPackageId(pkg.id);
+    setBookingType('package_session');
+    setSessionFee(String(pkg.price || 0));
+  };
+
+  const handleSelectExistingPatient = (p) => {
+    setSelectedPatientId(p.id);
+    setPatientName(p.name || p.patientName || '');
+    setPatientPhone(p.phone || p.mobile || '');
+    if (p.packageId) {
+      setSelectedPackageId(p.packageId);
+      setBookingType('package_session');
+      setSessionFee('0');
+    }
+    if (Array.isArray(p.diagnoses) && p.diagnoses.length > 0) {
+      setDiagnosisOrReason(p.diagnoses.join('، '));
+    }
+    setPatientSearch('');
+  };
+
+  const matchingPatients = useMemo(() => {
+    if (!patientSearch.trim()) return [];
+    const q = patientSearch.toLowerCase();
+    return patients
+      .filter(
+        (p) =>
+          (p.name || p.patientName || '').toLowerCase().includes(q) ||
+          (p.phone || p.mobile || '').includes(q)
+      )
+      .slice(0, 6);
+  }, [patients, patientSearch]);
+
+  const generateRandomPhoneId = () => {
+    let rand = '';
+    for (let i = 0; i < 8; i++) rand += Math.floor(Math.random() * 10);
+    setPatientPhone(`000${rand}`);
+  };
+
+  const totalCalculated = (Number(sessionFee) || 0) + (Number(extraCost) || 0);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!patientName.trim()) {
+      setErrorMsg('يرجى إدخال اسم المريض أو اختياره من السجل');
+      return;
+    }
+    if (!selectedDoctorId) {
+      setErrorMsg('يرجى اختيار الأخصائي المعالج');
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg('');
+
+    try {
+      const selectedDoc = centerDoctors.find((d) => (d.uid || d.id) === selectedDoctorId);
+      const doctorName =
+        selectedDoc?.name_ar || selectedDoc?.name || 'أخصائي العلاج الطبيعي';
+      const selectedPkg = centerPackages.find((p) => p.id === selectedPackageId);
+      const selectedTypeObj =
+        BOOKING_TYPES.find((t) => t.id === bookingType) || BOOKING_TYPES[0];
+
+      const normalizedPhone = patientPhone.trim()
+        ? normalizeEgyptianPhone(patientPhone.trim())
+        : '';
+
+      let finalPatientId = selectedPatientId;
+      if (!finalPatientId) {
+        const newPatientPayload = {
+          name: patientName.trim(),
+          name_ar: patientName.trim(),
+          phone: normalizedPhone,
+          mobile: normalizedPhone,
+          familyRelation,
+          diagnoses: diagnosisOrReason.trim() ? [diagnosisOrReason.trim()] : [],
+          centerId: centerId || null,
+          centerName: centerName || '',
+          registeredBy: selectedDoctorId,
+          registered_by: selectedDoctorId,
+          registeredByReceptionist: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+          associatedDoctors: [selectedDoctorId],
+          ...(selectedPkg
+            ? {
+                packageId: selectedPkg.id,
+                packageName: selectedPkg.name,
+                totalSessions: Number(selectedPkg.sessionsCount || 1),
+                completedSessions: 0,
+                remainingSessions: Number(selectedPkg.sessionsCount || 1),
+                packageStatus: 'active',
+              }
+            : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        const pRef = await addDoc(collection(db, 'patients'), newPatientPayload);
+        finalPatientId = pRef.id;
+      } else {
+        await updateDoc(doc(db, 'patients', finalPatientId), {
+          associatedDoctors: arrayUnion(selectedDoctorId),
+          centerId: centerId || null,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      const isPaidNow = paymentStatus === 'paid';
+      const appointmentPayload = {
+        patientId: finalPatientId,
+        patientName: patientName.trim(),
+        patientPhone: normalizedPhone,
+        patientMobile: normalizedPhone,
+        familyRelation,
+        doctorId: selectedDoctorId,
+        doctorUID: selectedDoctorId,
+        doctorID: selectedDoctorId,
+        doctorName,
+        doctorNameAr: doctorName,
+        centerId: centerId || null,
+        clinicId: centerId || null,
+        clinicName: centerName || 'مركز التأهيل الطبيعي',
+        assignedRoom: assignedRoom || selectedDoc?.assignedRoom || 'عيادة التقييم والكشف (1)',
+        bookingType,
+        bookingTypeLabel: selectedTypeObj.label,
+        packageId: selectedPkg ? selectedPkg.id : null,
+        packageName: selectedPkg ? selectedPkg.name : selectedTypeObj.label,
+        packagePrice: selectedPkg ? Number(selectedPkg.price) : totalCalculated,
+        packageSessionsCount: selectedPkg ? Number(selectedPkg.sessionsCount) : 1,
+        basePrice: Number(sessionFee) || 0,
+        extraCost: Number(extraCost) || 0,
+        fees: totalCalculated,
+        totalCost: totalCalculated,
+        paidAmount: isPaidNow ? totalCalculated : 0,
+        paid: isPaidNow,
+        paymentStatus,
+        paymentMethod,
+        date,
+        time,
+        status: 'confirmed',
+        source: 'reception_web',
+        bookedByReceptionist: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+        bookedByUid: user.uid,
+        clinicalNotes: notes.trim() || diagnosisOrReason.trim(),
+        note: notes.trim() || diagnosisOrReason.trim(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      const apptRef = await addDoc(collection(db, 'appointments'), appointmentPayload);
+      await addDoc(collection(db, 'sessions'), {
+        ...appointmentPayload,
+        appointmentId: apptRef.id,
+      });
+
+      if (sendWhatsApp && normalizedPhone && !normalizedPhone.startsWith('000')) {
+        const waMsg = buildBookingWhatsAppMessage({
+          patientName: patientName.trim(),
+          doctorName,
+          centerName,
+          date,
+          time: format12h(time),
+          bookingTypeLabel: selectedTypeObj.label,
+          packageName: selectedPkg?.name,
+          totalCost: totalCalculated,
+        });
+        await sendOrOpenWhatsAppNotification(normalizedPhone, waMsg, false);
+      }
+
+      router.push('/');
+    } catch (err) {
+      console.error('Error creating booking:', err);
+      setErrorMsg(err.message || 'حدث خطأ أثناء حفظ الحجز');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ReceptionLayout
+      title="حجز موعد / جلسة علاج طبيعي جديدة"
+      subtitle="ربط فوري مع جدول الأخصائي المعالج وتطبيق الموبايل والمركز المالي"
+    >
+      <form
+        onSubmit={handleSubmit}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '22px',
+          maxWidth: '980px',
+          margin: '0 auto',
+        }}
+      >
+        {errorMsg && (
+          <div
+            style={{
+              padding: '14px 18px',
+              borderRadius: '14px',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              fontWeight: 800,
+              fontSize: '0.88rem',
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Section 1: Patient Selection or Registration */}
+        <div className="glass-panel" style={{ padding: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+            <User size={20} color="#7c3aed" />
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+              1. بيانات المريض (بحث سريع أو تسجيل مريض جديد)
+            </h3>
+          </div>
+
+          <div style={{ position: 'relative', marginBottom: '16px' }}>
+            <Search
+              size={18}
+              color="#94a3b8"
+              style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)' }}
+            />
+            <input
+              type="text"
+              className="form-input"
+              placeholder="ابحث عن مريض مسجل بالاسم أو رقم الهاتف للتعبئة التلقائية..."
+              value={patientSearch}
+              onChange={(e) => setPatientSearch(e.target.value)}
+              style={{ paddingRight: '42px', background: '#f8fafc' }}
+            />
+
+            {matchingPatients.length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  left: 0,
+                  zIndex: 50,
+                  marginTop: '6px',
+                  background: '#ffffff',
+                  borderRadius: '14px',
+                  border: '1px solid #cbd5e1',
+                  boxShadow: '0 14px 30px rgba(15, 23, 42, 0.14)',
+                  overflow: 'hidden',
+                }}
+              >
+                {matchingPatients.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleSelectExistingPatient(p)}
+                    style={{
+                      width: '100%',
+                      padding: '11px 16px',
+                      border: 'none',
+                      borderBottom: '1px solid #f1f5f9',
+                      background: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                      textAlign: 'right',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 900, color: '#0f172a', fontSize: '0.9rem' }}>
+                        {p.name || p.patientName}
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        📞 {p.phone || p.mobile || '—'}{' '}
+                        {p.packageName ? `• باقة: ${p.packageName}` : ''}
+                      </div>
+                    </div>
+                    <span className="badge badge-blue">اختيار المريض</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+            <div className="form-group">
+              <label className="form-label">اسم المريض بالكامل *</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="أدخل الاسم الثلاثي للمريض"
+                value={patientName}
+                onChange={(e) => {
+                  setPatientName(e.target.value);
+                  if (selectedPatientId) setSelectedPatientId('');
+                }}
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label className="form-label">رقم الهاتف (واتساب)</label>
+                <button
+                  type="button"
+                  onClick={generateRandomPhoneId}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#7c3aed',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  + توليد كود بدون هاتف
+                </button>
+              </div>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="01012345678"
+                value={patientPhone}
+                onChange={(e) => setPatientPhone(e.target.value)}
+                style={{ direction: 'ltr', textAlign: 'right' }}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">صلة القرابة بصاحب الرقم (Relation)</label>
+              <select
+                className="form-input"
+                value={familyRelation}
+                onChange={(e) => setFamilyRelation(e.target.value)}
+              >
+                {FAMILY_RELATIONS.map((rel) => (
+                  <option key={rel.id} value={rel.id}>
+                    {rel.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginTop: '12px' }}>
+            <label className="form-label">التشخيص المبدئي / الشكوى أو الطبيب المحول</label>
+            <input
+              type="text"
+              className="form-input"
+              placeholder="مثال: انزلاق غضروفي قطني / تأهيل بعد عملية الرباط الصليبي..."
+              value={diagnosisOrReason}
+              onChange={(e) => setDiagnosisOrReason(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Section 2: Doctor, Room & Booking Type */}
+        <div className="glass-panel" style={{ padding: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+            <Stethoscope size={20} color="#0d9488" />
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+              2. اختيار الأخصائي المعالج، الغرفة، ونوع الجلسة
+            </h3>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px', marginBottom: '18px' }}>
+            <div className="form-group">
+              <label className="form-label">الأخصائي المعالج بالمركز *</label>
+              <select
+                className="form-input"
+                value={selectedDoctorId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedDoctorId(id);
+                  const found = centerDoctors.find((d) => (d.uid || d.id) === id);
+                  if (found?.assignedRoom) setAssignedRoom(found.assignedRoom);
+                }}
+              >
+                {centerDoctors.map((d) => (
+                  <option key={d.uid || d.id} value={d.uid || d.id}>
+                    {d.name_ar || d.name} — ({d.specialty_ar || 'علاج طبيعي وتأهيل'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">الغرفة العلاجية / وحدة التأهيل</label>
+              <select
+                className="form-input"
+                value={assignedRoom}
+                onChange={(e) => setAssignedRoom(e.target.value)}
+              >
+                {centerRooms.map((r) => (
+                  <option key={r.id || r.name} value={r.name}>
+                    {r.name} ({r.type || 'علاج طبيعي'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '16px' }}>
+            <label className="form-label">نوع الحجز / الزيارة</label>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              {BOOKING_TYPES.map((t) => {
+                const active = bookingType === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleSelectBookingType(t)}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '14px',
+                      border: `2px solid ${active ? t.color : '#e2e8f0'}`,
+                      background: active ? t.bg : '#ffffff',
+                      color: active ? t.color : '#334155',
+                      fontWeight: 900,
+                      fontSize: '0.84rem',
+                      cursor: 'pointer',
+                      textAlign: 'right',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    <div>{active ? '✓ ' : ''}{t.label}</div>
+                    <div style={{ fontSize: '0.73rem', color: '#64748b', marginTop: '3px' }}>
+                      {t.defaultPrice > 0 ? formatCurrency(t.defaultPrice) : 'حسب الباقة / مجاني'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {bookingType === 'package_session' && (
+            <div className="form-group">
+              <label className="form-label">اختر باقة التأهيل المعتمدة بالمركز</label>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: '10px',
+                }}
+              >
+                {centerPackages
+                  .filter((p) => p.status !== 'inactive')
+                  .map((pkg) => {
+                    const active = selectedPackageId === pkg.id;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => handleSelectPackage(pkg)}
+                        style={{
+                          padding: '13px 15px',
+                          borderRadius: '14px',
+                          border: `2px solid ${active ? '#4f46e5' : '#e2e8f0'}`,
+                          background: active ? '#eef2ff' : '#f8fafc',
+                          textAlign: 'right',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        <div style={{ fontWeight: 900, fontSize: '0.86rem', color: '#1e293b' }}>
+                          {pkg.name}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: '#4f46e5', fontWeight: 800, marginTop: '4px' }}>
+                          {pkg.sessionsCount} جلسات • {formatCurrency(pkg.price)}
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Section 3: Date & Time Slots */}
+        <div className="glass-panel" style={{ padding: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+            <Calendar size={20} color="#4f46e5" />
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+              3. تحديد التاريخ والموعد الزمني (Time Slots)
+            </h3>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+            <div className="form-group">
+              <label className="form-label">تاريخ الجلسة *</label>
+              <input
+                type="date"
+                className="form-input"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label className="form-label">الوقت المحدد</label>
+              <input
+                type="time"
+                className="form-input"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">اختر من المواعيد المتاحة للأخصائي:</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {DEFAULT_TIME_SLOTS.map((slot) => {
+                const isBooked = bookedSlots.includes(slot);
+                const isSel = time === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    disabled={isBooked}
+                    onClick={() => setTime(slot)}
+                    style={{
+                      padding: '8px 13px',
+                      borderRadius: '10px',
+                      border: `1.5px solid ${
+                        isBooked ? '#fecaca' : isSel ? '#7c3aed' : '#cbd5e1'
+                      }`,
+                      background: isBooked ? '#fef2f2' : isSel ? '#7c3aed' : '#ffffff',
+                      color: isBooked ? '#dc2626' : isSel ? '#ffffff' : '#334155',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      cursor: isBooked ? 'not-allowed' : 'pointer',
+                      fontFamily: 'inherit',
+                      opacity: isBooked ? 0.65 : 1,
+                    }}
+                  >
+                    {format12h(slot)} {isBooked ? '(محجوز)' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Section 4: Financials & WhatsApp Confirmation */}
+        <div className="glass-panel" style={{ padding: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+            <DollarSign size={20} color="#059669" />
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+              4. الرسوم المالية وتأكيد الحجز عبر واتساب (WAPilot)
+            </h3>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+            <div className="form-group">
+              <label className="form-label">قيمة الكشف / الجلسة / الباقة (ج.م)</label>
+              <input
+                type="number"
+                className="form-input"
+                value={sessionFee}
+                onChange={(e) => setSessionFee(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">رسوم أجهزة / خدمات إضافية (ج.م)</label>
+              <input
+                type="number"
+                className="form-input"
+                value={extraCost}
+                onChange={(e) => setExtraCost(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">حالة التحصيل بالاستقبال</label>
+              <select
+                className="form-input"
+                value={paymentStatus}
+                onChange={(e) => setPaymentStatus(e.target.value)}
+              >
+                <option value="paid">تم التحصيل الآن (خالص)</option>
+                <option value="unpaid">يدفع بعد الجلسة (آجل)</option>
+                <option value="package">مخصوم من باقة سابقة</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">طريقة الدفع</label>
+              <select
+                className="form-input"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+              >
+                <option value="cash">نقدي (Cash)</option>
+                <option value="instapay">إنستا باي (InstaPay)</option>
+                <option value="card">بطاقة بنكية (Visa / MasterCard)</option>
+                <option value="wallet">محفظة إلكترونية</option>
+              </select>
+            </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: '16px',
+              padding: '14px 18px',
+              borderRadius: '14px',
+              background: '#f0fdf4',
+              border: '1px solid #86efac',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                fontWeight: 800,
+                color: '#166534',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={sendWhatsApp}
+                onChange={(e) => setSendWhatsApp(e.target.checked)}
+              />
+              <MessageCircle size={18} color="#16a34a" />
+              <span>إرسال رسالة تأكيد الموعد تلقائياً للمريض عبر واتساب (WAPilot)</span>
+            </label>
+
+            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#065f46' }}>
+              الإجمالي المطلوب: {formatCurrency(totalCalculated)}
+            </div>
+          </div>
+        </div>
+
+        {/* Submit Actions */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => router.back()}
+            disabled={saving}
+          >
+            إلغاء
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving}
+            style={{ padding: '13px 28px', fontSize: '0.96rem' }}
+          >
+            <CalendarPlus size={18} />
+            <span>{saving ? 'جاري تسجيل الحجز...' : 'تأكيد وحفظ الحجز وإبلاغ الأخصائي'}</span>
+          </button>
+        </div>
+      </form>
+    </ReceptionLayout>
+  );
+}
+
