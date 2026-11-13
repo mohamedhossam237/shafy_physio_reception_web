@@ -127,7 +127,9 @@ export default function ReceptionTreasuryPage() {
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const list = snapshot.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((item) => !centerId || item.centerId === centerId || item.center_id === centerId);
         setManualTransactions(list);
         setLoading(false);
       },
@@ -140,18 +142,25 @@ export default function ReceptionTreasuryPage() {
     return () => unsub();
   }, [user, centerId, selectedDate]);
 
-  // Load appointments/sessions revenue for the selected date
+  // Load appointments/sessions revenue strictly for this center on selected date
   const loadAppointmentsRevenue = async () => {
     if (!user) return;
     try {
       const map = new Map();
 
       if (centerId) {
-        const [s1, s2] = await Promise.all([
+        const [s1, s2, s3, s4] = await Promise.all([
           getDocs(
             query(
               collection(db, 'appointments'),
               where('centerId', '==', centerId),
+              where('date', '==', selectedDate)
+            )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('center_id', '==', centerId),
               where('date', '==', selectedDate)
             )
           ).catch(() => ({ docs: [] })),
@@ -162,32 +171,51 @@ export default function ReceptionTreasuryPage() {
               where('date', '==', selectedDate)
             )
           ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'sessions'),
+              where('center_id', '==', centerId),
+              where('date', '==', selectedDate)
+            )
+          ).catch(() => ({ docs: [] })),
         ]);
-        [...s1.docs, ...s2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        [...s1.docs, ...s2.docs, ...s3.docs, ...s4.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
       }
 
       const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
       for (const dId of docIds.slice(0, 10)) {
-        const snapD = await getDocs(
-          query(
-            collection(db, 'appointments'),
-            where('doctorId', '==', dId),
-            where('date', '==', selectedDate)
-          )
-        ).catch(() => ({ docs: [] }));
-        snapD.docs.forEach((d) => {
+        const [snapD1, snapD2] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('doctorId', '==', dId),
+              where('date', '==', selectedDate)
+            )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('doctorUID', '==', dId),
+              where('date', '==', selectedDate)
+            )
+          ).catch(() => ({ docs: [] })),
+        ]);
+        [...snapD1.docs, ...snapD2.docs].forEach((d) => {
           if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
         });
       }
 
-      if (map.size === 0) {
-        const snapFallback = await getDocs(
-          query(collection(db, 'appointments'), where('date', '==', selectedDate), limit(60))
-        ).catch(() => ({ docs: [] }));
-        snapFallback.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
-      }
-
-      const list = Array.from(map.values()).filter((a) => a.status !== 'cancelled');
+      const list = Array.from(map.values())
+        .filter((a) => a.status !== 'cancelled')
+        .filter((a) => {
+          if (!centerId) return true;
+          if (a.centerId && a.centerId !== centerId) return false;
+          if (a.center_id && a.center_id !== centerId) return false;
+          if (a.clinicId && a.clinicId !== centerId) return false;
+          const matchesCenter = a.centerId === centerId || a.center_id === centerId || a.clinicId === centerId;
+          const matchesDoc = docIds.length > 0 && (docIds.includes(a.doctorId) || docIds.includes(a.doctorUID) || docIds.includes(a.doctorID));
+          return matchesCenter || matchesDoc;
+        });
       setAppointments(list);
     } catch (err) {
       console.error('Error loading appointments revenue:', err);
@@ -223,6 +251,7 @@ export default function ReceptionTreasuryPage() {
         notes: incNotes.trim(),
         date: selectedDate,
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         recordedBy: profile?.name_ar || profile?.name || 'موظف الاستقبال',
         recordedByUid: user.uid,
@@ -270,6 +299,7 @@ export default function ReceptionTreasuryPage() {
         notes: expNotes.trim(),
         date: selectedDate,
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         recordedBy: profile?.name_ar || profile?.name || 'موظف الاستقبال',
         recordedByUid: user.uid,

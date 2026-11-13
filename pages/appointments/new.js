@@ -120,10 +120,11 @@ export default function BookNewAppointmentPage() {
       try {
         const map = new Map();
         if (centerId) {
-          const snapC = await getDocs(
-            query(collection(db, 'patients'), where('centerId', '==', centerId), limit(100))
-          ).catch(() => ({ docs: [] }));
-          snapC.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+          const [snapC1, snapC2] = await Promise.all([
+            getDocs(query(collection(db, 'patients'), where('centerId', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
+            getDocs(query(collection(db, 'patients'), where('center_id', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
+          ]);
+          [...snapC1.docs, ...snapC2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
         }
 
         const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
@@ -140,14 +141,16 @@ export default function BookNewAppointmentPage() {
           });
         }
 
-        if (map.size === 0) {
-          const fallbackSnap = await getDocs(query(collection(db, 'patients'), limit(60))).catch(
-            () => ({ docs: [] })
-          );
-          fallbackSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
-        }
+        const strictlyLinkedPatients = Array.from(map.values()).filter((p) => {
+          if (!centerId) return true;
+          if (p.centerId && p.centerId !== centerId) return false;
+          if (p.center_id && p.center_id !== centerId) return false;
+          const matchesCenter = p.centerId === centerId || p.center_id === centerId;
+          const matchesDoc = Array.isArray(p.associatedDoctors) && p.associatedDoctors.some((id) => docIds.includes(id));
+          return matchesCenter || matchesDoc;
+        });
 
-        setPatients(Array.from(map.values()));
+        setPatients(strictlyLinkedPatients);
       } catch (err) {
         console.warn('Error loading patients:', err);
       }
@@ -277,6 +280,7 @@ export default function BookNewAppointmentPage() {
           familyRelation,
           diagnoses: diagnosisOrReason.trim() ? [diagnosisOrReason.trim()] : [],
           centerId: centerId || null,
+          center_id: centerId || null,
           centerName: centerName || '',
           registeredBy: selectedDoctorId,
           registered_by: selectedDoctorId,
@@ -318,6 +322,7 @@ export default function BookNewAppointmentPage() {
         doctorName,
         doctorNameAr: doctorName,
         centerId: centerId || null,
+        center_id: centerId || null,
         clinicId: centerId || null,
         clinicName: centerName || 'مركز التأهيل الطبيعي',
         assignedRoom: assignedRoom || selectedDoc?.assignedRoom || 'عيادة التقييم والكشف (1)',

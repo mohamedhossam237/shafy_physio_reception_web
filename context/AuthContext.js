@@ -59,15 +59,16 @@ export const AuthProvider = ({ children }) => {
         }
       }
 
-      // 2. Load all Physiotherapists / Doctors linked to this center
+      // 2. Load all Physiotherapists / Doctors strictly linked to this center
       const docsMap = new Map();
       if (resolvedCenterId) {
-        const [s1, s2, s3] = await Promise.all([
+        const [s1, s2, s3, s4] = await Promise.all([
           getDocs(query(collection(db, 'physiotherapists'), where('center_id', '==', resolvedCenterId), limit(50))).catch(() => ({ docs: [] })),
           getDocs(query(collection(db, 'doctors'), where('center_id', '==', resolvedCenterId), limit(50))).catch(() => ({ docs: [] })),
           getDocs(query(collection(db, 'physiotherapists'), where('centerId', '==', resolvedCenterId), limit(50))).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, 'doctors'), where('centerId', '==', resolvedCenterId), limit(50))).catch(() => ({ docs: [] })),
         ]);
-        [...s1.docs, ...s2.docs, ...s3.docs].forEach((d) => {
+        [...s1.docs, ...s2.docs, ...s3.docs, ...s4.docs].forEach((d) => {
           docsMap.set(d.id, { id: d.id, uid: d.id, ...d.data() });
         });
       }
@@ -75,18 +76,14 @@ export const AuthProvider = ({ children }) => {
       if (docsMap.size === 0 && adminOrDoctorUid) {
         const singleDoc = await getDoc(doc(db, 'doctors', adminOrDoctorUid)).catch(() => null);
         if (singleDoc && singleDoc.exists()) {
-          docsMap.set(singleDoc.id, { id: singleDoc.id, uid: singleDoc.id, ...singleDoc.data() });
+          const docData = singleDoc.data();
+          if (!resolvedCenterId || docData.center_id === resolvedCenterId || docData.centerId === resolvedCenterId) {
+            docsMap.set(singleDoc.id, { id: singleDoc.id, uid: singleDoc.id, ...docData });
+          }
         }
       }
 
-      if (docsMap.size === 0) {
-        // Fallback: load active physiotherapists
-        const fallbackSnap = await getDocs(query(collection(db, 'physiotherapists'), limit(25))).catch(() => ({ docs: [] }));
-        fallbackSnap.docs.forEach((d) => {
-          docsMap.set(d.id, { id: d.id, uid: d.id, ...d.data() });
-        });
-      }
-
+      // Strictly set only doctors belonging to this center
       setCenterDoctors(Array.from(docsMap.values()));
       return centerData;
     } catch (err) {

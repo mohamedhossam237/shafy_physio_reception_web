@@ -93,7 +93,9 @@ export default function StaffQualityControlPage() {
         const map = {};
         snapshot.docs.forEach((d) => {
           const item = d.data();
-          map[item.doctorId || d.id] = { id: d.id, ...item };
+          if (!centerId || item.centerId === centerId || item.center_id === centerId) {
+            map[item.doctorId || d.id] = { id: d.id, ...item };
+          }
         });
         setQualityData(map);
         setLoading(false);
@@ -126,7 +128,9 @@ export default function StaffQualityControlPage() {
     const unsubTrans = onSnapshot(
       q,
       (snapshot) => {
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const list = snapshot.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((item) => !centerId || item.centerId === centerId || item.center_id === centerId);
         setTransactions(list);
       },
       (err) => {
@@ -137,9 +141,24 @@ export default function StaffQualityControlPage() {
     return () => unsubTrans();
   }, [user, centerId, selectedDate]);
 
-  // 3. REAL-TIME Live Listener for today's Appointments & Sessions to AUTO-COUNT cases & وارد!
+  // 3. REAL-TIME Live Listener for today's Appointments & Sessions to AUTO-COUNT cases & وارد strictly for this center!
   useEffect(() => {
     if (!user) return;
+
+    const doctorIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
+    if (profile?.doctorUid && !doctorIds.includes(profile.doctorUid)) {
+      doctorIds.push(profile.doctorUid);
+    }
+
+    const isRecordForThisCenter = (data) => {
+      if (!centerId) return true;
+      if (data.centerId && data.centerId !== centerId) return false;
+      if (data.center_id && data.center_id !== centerId) return false;
+      if (data.clinicId && data.clinicId !== centerId) return false;
+      const matchesCenter = data.centerId === centerId || data.center_id === centerId || data.clinicId === centerId;
+      const matchesDoc = doctorIds.length > 0 && (doctorIds.includes(data.doctorId) || doctorIds.includes(data.doctorUID) || doctorIds.includes(data.doctorID));
+      return matchesCenter || matchesDoc;
+    };
 
     // Listen to appointments collection in real-time
     const qAppts = query(
@@ -153,17 +172,22 @@ export default function StaffQualityControlPage() {
         const apptMap = new Map();
         snapshot.docs.forEach((d) => {
           const data = d.data();
-          if (data.status !== 'cancelled') {
+          if (data.status !== 'cancelled' && isRecordForThisCenter(data)) {
             apptMap.set(d.id, { id: d.id, ...data });
           }
         });
 
-        // Also query sessions if any
+        // Also query sessions for selected date
         getDocs(query(collection(db, 'sessions'), where('date', '==', selectedDate)))
           .then((sSnap) => {
             sSnap.docs.forEach((sd) => {
               const sData = sd.data();
-              if (sData.status !== 'cancelled' && !apptMap.has(sd.id) && !apptMap.has(sData.appointmentId)) {
+              if (
+                sData.status !== 'cancelled' &&
+                isRecordForThisCenter(sData) &&
+                !apptMap.has(sd.id) &&
+                !apptMap.has(sData.appointmentId)
+              ) {
                 apptMap.set(sd.id, { id: sd.id, ...sData });
               }
             });
@@ -179,7 +203,7 @@ export default function StaffQualityControlPage() {
     );
 
     return () => unsubAppts();
-  }, [user, centerId, selectedDate]);
+  }, [user, centerId, selectedDate, centerDoctors.length]);
 
   // Helper: Auto-count cases for each specific doctor
   const getDoctorCases = (docId, docNameAr, docNameEn) => {
@@ -207,6 +231,7 @@ export default function StaffQualityControlPage() {
         doctorSpecialty: docItem.specialty_ar || 'علاج طبيعي وتأهيل',
         assignedRoom: docItem.assignedRoom || 'عيادة التقييم والكشف (1)',
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         protocol: field === 'protocol' ? value : currentEntry.protocol !== undefined ? currentEntry.protocol : 'compliant',
         uniform: field === 'uniform' ? value : currentEntry.uniform !== undefined ? currentEntry.uniform : 'compliant',
@@ -292,6 +317,7 @@ export default function StaffQualityControlPage() {
         payerName: incPayerName.trim() || 'عميل / مريض بالاستقبال',
         date: selectedDate,
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         recordedBy: profile?.name_ar || profile?.name || 'موظف الاستقبال',
         createdAt: serverTimestamp(),
@@ -325,6 +351,7 @@ export default function StaffQualityControlPage() {
         recipient: expRecipient.trim() || 'مورد / جهة خارجية',
         date: selectedDate,
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         recordedBy: profile?.name_ar || profile?.name || 'موظف الاستقبال',
         createdAt: serverTimestamp(),

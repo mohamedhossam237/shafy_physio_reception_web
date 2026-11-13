@@ -40,10 +40,11 @@ export default function ReceptionNotificationsPage() {
     try {
       const map = new Map();
       if (centerId) {
-        const snapC = await getDocs(
-          query(collection(db, 'appointments'), where('centerId', '==', centerId), limit(100))
-        ).catch(() => ({ docs: [] }));
-        snapC.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        const [snapC1, snapC2] = await Promise.all([
+          getDocs(query(collection(db, 'appointments'), where('centerId', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, 'appointments'), where('center_id', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
+        ]);
+        [...snapC1.docs, ...snapC2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
       }
 
       const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
@@ -56,9 +57,17 @@ export default function ReceptionNotificationsPage() {
         });
       }
 
-      const list = Array.from(map.values()).sort((a, b) =>
-        String(b.date || '').localeCompare(String(a.date || ''))
-      );
+      const list = Array.from(map.values())
+        .filter((a) => {
+          if (!centerId) return true;
+          if (a.centerId && a.centerId !== centerId) return false;
+          if (a.center_id && a.center_id !== centerId) return false;
+          if (a.clinicId && a.clinicId !== centerId) return false;
+          const matchesCenter = a.centerId === centerId || a.center_id === centerId || a.clinicId === centerId;
+          const matchesDoc = docIds.length > 0 && (docIds.includes(a.doctorId) || docIds.includes(a.doctorUID));
+          return matchesCenter || matchesDoc;
+        })
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
       setNotifications(list);
     } catch (err) {
       console.error('Error loading notifications:', err);

@@ -109,6 +109,7 @@ export default function AddNewPatientReceptionPage() {
         registeredByReceptionist: profile?.name_ar || profile?.name || 'موظف الاستقبال',
         associatedDoctors: [targetDocId],
         centerId: centerId || null,
+        center_id: centerId || null,
         centerName: centerName || '',
         preferredLanguage: 'ar',
         ...(relation !== 'himself'

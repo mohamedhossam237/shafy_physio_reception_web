@@ -48,10 +48,11 @@ export default function ReceptionPatientsPage() {
     try {
       const map = new Map();
       if (centerId) {
-        const snapC = await getDocs(
-          query(collection(db, 'patients'), where('centerId', '==', centerId), limit(150))
-        ).catch(() => ({ docs: [] }));
-        snapC.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        const [snapC1, snapC2] = await Promise.all([
+          getDocs(query(collection(db, 'patients'), where('centerId', '==', centerId), limit(150))).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, 'patients'), where('center_id', '==', centerId), limit(150))).catch(() => ({ docs: [] })),
+        ]);
+        [...snapC1.docs, ...snapC2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
       }
 
       const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
@@ -73,14 +74,19 @@ export default function ReceptionPatientsPage() {
         });
       }
 
-      if (map.size === 0) {
-        const fallbackSnap = await getDocs(query(collection(db, 'patients'), limit(80))).catch(
-          () => ({ docs: [] })
+      const strictlyLinked = Array.from(map.values()).filter((p) => {
+        if (!centerId) return true;
+        if (p.centerId && p.centerId !== centerId) return false;
+        if (p.center_id && p.center_id !== centerId) return false;
+        const matchesCenter = p.centerId === centerId || p.center_id === centerId;
+        const matchesDoc = docIds.length > 0 && (
+          docIds.includes(p.registeredBy) ||
+          (Array.isArray(p.associatedDoctors) && p.associatedDoctors.some((id) => docIds.includes(id)))
         );
-        fallbackSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
-      }
+        return matchesCenter || matchesDoc;
+      });
 
-      const sorted = Array.from(map.values()).sort((a, b) =>
+      const sorted = strictlyLinked.sort((a, b) =>
         String(a.name || a.patientName || '').localeCompare(String(b.name || b.patientName || ''))
       );
       setPatients(sorted);

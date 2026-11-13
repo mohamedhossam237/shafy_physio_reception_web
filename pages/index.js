@@ -81,13 +81,20 @@ export default function ReceptionHomeDashboard() {
       const today = getTodayString();
       const map = new Map();
 
-      // 1. Fetch by centerId
+      // 1. Fetch by centerId and center_id
       if (centerId) {
-        const [snapApptCenter, snapSessCenter] = await Promise.all([
+        const [snapApptCenter1, snapApptCenter2, snapSessCenter1, snapSessCenter2] = await Promise.all([
           getDocs(
             query(
               collection(db, 'appointments'),
               where('centerId', '==', centerId),
+              where('date', '==', today)
+            )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'appointments'),
+              where('center_id', '==', centerId),
               where('date', '==', today)
             )
           ).catch(() => ({ docs: [] })),
@@ -98,13 +105,20 @@ export default function ReceptionHomeDashboard() {
               where('date', '==', today)
             )
           ).catch(() => ({ docs: [] })),
+          getDocs(
+            query(
+              collection(db, 'sessions'),
+              where('center_id', '==', centerId),
+              where('date', '==', today)
+            )
+          ).catch(() => ({ docs: [] })),
         ]);
-        [...snapApptCenter.docs, ...snapSessCenter.docs].forEach((d) => {
+        [...snapApptCenter1.docs, ...snapApptCenter2.docs, ...snapSessCenter1.docs, ...snapSessCenter2.docs].forEach((d) => {
           map.set(d.id, { id: d.id, ...d.data() });
         });
       }
 
-      // 2. Also fetch for all centerDoctors so appointments booked via Doctor App or Patient App appear immediately
+      // 2. Also fetch for centerDoctors so appointments booked via Doctor App or Patient App appear immediately
       const doctorIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
       if (profile?.doctorUid && !doctorIds.includes(profile.doctorUid)) {
         doctorIds.push(profile.doctorUid);
@@ -134,17 +148,18 @@ export default function ReceptionHomeDashboard() {
         });
       }
 
-      // Fallback: if still empty, load recent appointments for today
-      if (map.size === 0) {
-        const snapAllToday = await getDocs(
-          query(collection(db, 'appointments'), where('date', '==', today), limit(50))
-        ).catch(() => ({ docs: [] }));
-        snapAllToday.docs.forEach((d) => {
-          map.set(d.id, { id: d.id, ...d.data() });
-        });
-      }
+      // 3. Strict center filter: NEVER show appointments from another center
+      const strictlyLinked = Array.from(map.values()).filter((appt) => {
+        if (!centerId) return true;
+        if (appt.centerId && appt.centerId !== centerId) return false;
+        if (appt.center_id && appt.center_id !== centerId) return false;
+        if (appt.clinicId && appt.clinicId !== centerId) return false;
+        const matchesCenter = appt.centerId === centerId || appt.center_id === centerId || appt.clinicId === centerId;
+        const matchesDoc = doctorIds.length > 0 && (doctorIds.includes(appt.doctorId) || doctorIds.includes(appt.doctorUID) || doctorIds.includes(appt.doctorID));
+        return matchesCenter || matchesDoc;
+      });
 
-      const sorted = Array.from(map.values()).sort((a, b) =>
+      const sorted = strictlyLinked.sort((a, b) =>
         String(a.time || '').localeCompare(String(b.time || ''))
       );
       setAppointments(sorted);

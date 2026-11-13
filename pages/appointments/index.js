@@ -49,37 +49,71 @@ export default function AppointmentsSchedulePage() {
       const map = new Map();
 
       if (centerId) {
-        const qCenter = showAllDates
-          ? query(collection(db, 'appointments'), where('centerId', '==', centerId), limit(150))
-          : query(
-              collection(db, 'appointments'),
-              where('centerId', '==', centerId),
-              where('date', '==', selectedDate)
-            );
-        const snap = await getDocs(qCenter).catch(() => ({ docs: [] }));
-        snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+        const [snap1, snap2] = await Promise.all([
+          getDocs(
+            showAllDates
+              ? query(collection(db, 'appointments'), where('centerId', '==', centerId), limit(150))
+              : query(
+                  collection(db, 'appointments'),
+                  where('centerId', '==', centerId),
+                  where('date', '==', selectedDate)
+                )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            showAllDates
+              ? query(collection(db, 'appointments'), where('center_id', '==', centerId), limit(150))
+              : query(
+                  collection(db, 'appointments'),
+                  where('center_id', '==', centerId),
+                  where('date', '==', selectedDate)
+                )
+          ).catch(() => ({ docs: [] })),
+        ]);
+        [...snap1.docs, ...snap2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
       }
 
       const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
       for (const dId of docIds.slice(0, 10)) {
-        const qDoc = showAllDates
-          ? query(collection(db, 'appointments'), where('doctorId', '==', dId), limit(80))
-          : query(
-              collection(db, 'appointments'),
-              where('doctorId', '==', dId),
-              where('date', '==', selectedDate)
-            );
-        const snapD = await getDocs(qDoc).catch(() => ({ docs: [] }));
-        snapD.docs.forEach((d) => {
+        const [snapD1, snapD2] = await Promise.all([
+          getDocs(
+            showAllDates
+              ? query(collection(db, 'appointments'), where('doctorId', '==', dId), limit(80))
+              : query(
+                  collection(db, 'appointments'),
+                  where('doctorId', '==', dId),
+                  where('date', '==', selectedDate)
+                )
+          ).catch(() => ({ docs: [] })),
+          getDocs(
+            showAllDates
+              ? query(collection(db, 'appointments'), where('doctorUID', '==', dId), limit(80))
+              : query(
+                  collection(db, 'appointments'),
+                  where('doctorUID', '==', dId),
+                  where('date', '==', selectedDate)
+                )
+          ).catch(() => ({ docs: [] })),
+        ]);
+        [...snapD1.docs, ...snapD2.docs].forEach((d) => {
           if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
         });
       }
 
-      const list = Array.from(map.values()).sort((a, b) => {
-        const dComp = String(b.date || '').localeCompare(String(a.date || ''));
-        if (dComp !== 0) return dComp;
-        return String(a.time || '').localeCompare(String(b.time || ''));
-      });
+      const list = Array.from(map.values())
+        .filter((a) => {
+          if (!centerId) return true;
+          if (a.centerId && a.centerId !== centerId) return false;
+          if (a.center_id && a.center_id !== centerId) return false;
+          if (a.clinicId && a.clinicId !== centerId) return false;
+          const matchesCenter = a.centerId === centerId || a.center_id === centerId || a.clinicId === centerId;
+          const matchesDoc = docIds.length > 0 && (docIds.includes(a.doctorId) || docIds.includes(a.doctorUID) || docIds.includes(a.doctorID));
+          return matchesCenter || matchesDoc;
+        })
+        .sort((a, b) => {
+          const dComp = String(b.date || '').localeCompare(String(a.date || ''));
+          if (dComp !== 0) return dComp;
+          return String(a.time || '').localeCompare(String(b.time || ''));
+        });
       setAppointments(list);
     } catch (err) {
       console.error('Error loading schedule:', err);
