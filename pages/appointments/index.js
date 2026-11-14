@@ -6,6 +6,10 @@ import {
   Search,
   Plus,
   MessageCircle,
+  Tag,
+  DollarSign,
+  X,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   collection,
@@ -25,6 +29,11 @@ import {
   getStatusInfo,
 } from '@/lib/utils';
 import { sendOrOpenWhatsAppNotification } from '@/lib/wapilot';
+import {
+  PATIENT_DISCOUNT_REASONS,
+  calculateDiscountValues,
+  applyPatientDiscount,
+} from '@/lib/discountService';
 
 export default function AppointmentsSchedulePage() {
   const { user, profile, centerId, centerName, centerDoctors } = useAuth();
@@ -37,9 +46,98 @@ export default function AppointmentsSchedulePage() {
   const [search, setSearch] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
+  // Discount Modal State
+  const [discountModalOpen, setDiscountModalOpen] = useState(false);
+  const [selectedApptForDiscount, setSelectedApptForDiscount] = useState(null);
+  const [modalDiscountType, setModalDiscountType] = useState('fixed');
+  const [modalDiscountValue, setModalDiscountValue] = useState('50');
+  const [modalDiscountReason, setModalDiscountReason] = useState(PATIENT_DISCOUNT_REASONS[0]);
+  const [modalCustomReason, setModalCustomReason] = useState('');
+  const [modalAuthorizedBy, setModalAuthorizedBy] = useState('');
+  const [modalNotes, setModalNotes] = useState('');
+  const [submittingDiscount, setSubmittingDiscount] = useState(false);
+
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3500);
+  };
+
+  const handleOpenDiscountModal = (appt) => {
+    setSelectedApptForDiscount(appt);
+    setModalDiscountType(appt.discountType || 'fixed');
+    setModalDiscountValue(String(appt.discountValue || appt.discountAmount || 50));
+    setModalDiscountReason(appt.discountReason || PATIENT_DISCOUNT_REASONS[0]);
+    setModalCustomReason('');
+    setModalAuthorizedBy(appt.discountAuthorizedBy || '');
+    setModalNotes(appt.discountNotes || '');
+    setDiscountModalOpen(true);
+  };
+
+  const handleSaveDiscount = async (e) => {
+    if (e) e.preventDefault();
+    if (!selectedApptForDiscount) return;
+
+    const baseCost = Number(
+      selectedApptForDiscount.originalAmount ||
+      selectedApptForDiscount.basePrice ||
+      selectedApptForDiscount.totalCost ||
+      selectedApptForDiscount.fees ||
+      350
+    );
+
+    const effReason = modalDiscountReason === 'بند مخصص آخر' ? (modalCustomReason.trim() || 'بند مخصص') : modalDiscountReason;
+    const effAuth = modalAuthorizedBy.trim() || profile?.name_ar || profile?.name || 'موظف الاستقبال';
+
+    setSubmittingDiscount(true);
+    try {
+      const res = await applyPatientDiscount({
+        centerId: centerId || selectedApptForDiscount.centerId || selectedApptForDiscount.center_id,
+        appointmentId: selectedApptForDiscount.id,
+        sessionId: selectedApptForDiscount.sessionId || selectedApptForDiscount.id,
+        patientId: selectedApptForDiscount.patientId,
+        patientName: selectedApptForDiscount.patientName,
+        patientPhone: selectedApptForDiscount.patientPhone || selectedApptForDiscount.patientMobile,
+        doctorId: selectedApptForDiscount.doctorId || selectedApptForDiscount.doctorUID,
+        doctorName: selectedApptForDiscount.doctorName,
+        serviceName: selectedApptForDiscount.packageName || selectedApptForDiscount.bookingTypeLabel || 'جلسة علاج طبيعي',
+        originalAmount: baseCost,
+        discountType: modalDiscountType,
+        discountValue: Number(modalDiscountValue) || 0,
+        discountReason: effReason,
+        discountNotes: modalNotes,
+        authorizedBy: effAuth,
+        receptionistName: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+        receptionistUid: user?.uid,
+      });
+
+      setAppointments((prev) =>
+        prev.map((a) => {
+          if (a.id === selectedApptForDiscount.id) {
+            return {
+              ...a,
+              hasDiscount: res.discountRecord.discountAmount > 0,
+              discountAmount: res.discountRecord.discountAmount,
+              discountType: res.discountRecord.discountType,
+              discountValue: res.discountRecord.discountValue,
+              discountReason: res.discountRecord.discountReason,
+              discountNotes: res.discountRecord.discountNotes,
+              originalAmount: baseCost,
+              fees: res.discountRecord.finalAmount,
+              totalCost: res.discountRecord.finalAmount,
+              paidAmount: res.discountRecord.finalAmount,
+            };
+          }
+          return a;
+        })
+      );
+
+      showToast(`تم تطبيق خصم بقيمة ${formatCurrency(res.discountRecord.discountAmount)} للمريض بنجاح 🏷️`);
+      setDiscountModalOpen(false);
+    } catch (err) {
+      alert('خطأ أثناء حفظ الخصم: ' + err.message);
+    } finally {
+      setSubmittingDiscount(false);
+    }
   };
 
   const loadSchedule = async () => {
@@ -333,7 +431,31 @@ export default function AppointmentsSchedulePage() {
                       >
                         <span>👨‍⚕️ {appt.doctorName || 'أخصائي المركز'}</span>
                         <span>📋 {appt.packageName || appt.bookingTypeLabel || 'جلسة علاج طبيعي'}</span>
-                        {cost > 0 && <span>💳 {formatCurrency(cost)}</span>}
+                        {cost > 0 && (
+                          <span>
+                            💳 {formatCurrency(cost)}
+                            {appt.hasDiscount && appt.originalAmount > cost && (
+                              <del style={{ marginRight: '4px', color: '#94a3b8', fontSize: '0.74rem' }}>
+                                {formatCurrency(appt.originalAmount)}
+                              </del>
+                            )}
+                          </span>
+                        )}
+                        {appt.hasDiscount && appt.discountAmount > 0 && (
+                          <span
+                            style={{
+                              background: '#dcfce7',
+                              color: '#166534',
+                              border: '1px solid #86efac',
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              fontSize: '0.73rem',
+                              fontWeight: 800,
+                            }}
+                          >
+                            🏷️ خصم: -{formatCurrency(appt.discountAmount)} {appt.discountReason ? `(${appt.discountReason})` : ''}
+                          </span>
+                        )}
                         {(appt.patientPhone || appt.patientMobile) && (
                           <span style={{ direction: 'ltr' }}>
                             📞 {appt.patientPhone || appt.patientMobile}
@@ -343,6 +465,26 @@ export default function AppointmentsSchedulePage() {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDiscountModal(appt)}
+                        className="btn btn-outline"
+                        style={{
+                          padding: '7px 11px',
+                          fontSize: '0.78rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          color: appt.hasDiscount ? '#15803d' : '#475569',
+                          borderColor: appt.hasDiscount ? '#86efac' : '#cbd5e1',
+                          background: appt.hasDiscount ? '#f0fdf4' : '#ffffff',
+                          fontWeight: 800,
+                        }}
+                      >
+                        <Tag size={13} />
+                        <span>{appt.hasDiscount ? 'تعديل الخصم' : 'خصم للمريض'}</span>
+                      </button>
+
                       <select
                         className="form-input"
                         value={appt.status || 'pending'}
@@ -382,6 +524,269 @@ export default function AppointmentsSchedulePage() {
           )}
         </div>
       </div>
+
+      {/* MODAL: APPLY OR EDIT PATIENT DISCOUNT FROM SCHEDULE */}
+      {discountModalOpen && selectedApptForDiscount && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.75)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            className="mobile-modal-dialog"
+            style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              maxWidth: '520px',
+              width: '100%',
+              padding: '28px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#dcfce7', color: '#166534', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Tag size={24} />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+                    تطبيق / تعديل خصم للمريض 🏷️
+                  </h3>
+                  <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                    {selectedApptForDiscount.patientName} • {selectedApptForDiscount.packageName || selectedApptForDiscount.bookingTypeLabel || 'جلسة علاج'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDiscountModalOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDiscount} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Type Switcher */}
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
+                  طريقة احتساب الخصم
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setModalDiscountType('fixed')}
+                    style={{
+                      flex: 1,
+                      padding: '8px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: modalDiscountType === 'fixed' ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      background: modalDiscountType === 'fixed' ? '#059669' : '#ffffff',
+                      color: modalDiscountType === 'fixed' ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    مبلغ نقدي ثابت (ج.م)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalDiscountType('percentage')}
+                    style={{
+                      flex: 1,
+                      padding: '8px',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: modalDiscountType === 'percentage' ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      background: modalDiscountType === 'percentage' ? '#059669' : '#ffffff',
+                      color: modalDiscountType === 'percentage' ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    نسبة مئوية من السعر (%)
+                  </button>
+                </div>
+              </div>
+
+              {/* Amount / Percentage Input with Quick Chips */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155' }}>
+                    {modalDiscountType === 'percentage' ? 'نسبة الخصم (%) *' : 'قيمة الخصم (ج.م) *'}
+                  </label>
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    {(modalDiscountType === 'percentage'
+                      ? [10, 20, 30, 50, 100]
+                      : [50, 100, 150, 200, 350]
+                    ).map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setModalDiscountValue(String(val))}
+                        style={{
+                          background: modalDiscountValue === String(val) ? '#059669' : '#f1f5f9',
+                          color: modalDiscountValue === String(val) ? '#ffffff' : '#334155',
+                          border: 'none',
+                          borderRadius: '6px',
+                          padding: '2px 8px',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {modalDiscountType === 'percentage' ? `${val}%` : `-${val}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  className="form-input"
+                  style={{ fontSize: '1.2rem', fontWeight: 900, color: '#059669' }}
+                  value={modalDiscountValue}
+                  onChange={(e) => setModalDiscountValue(e.target.value)}
+                />
+              </div>
+
+              {/* Reason */}
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
+                  سبب الخصم ومبرره المعتمد *
+                </label>
+                <select
+                  className="form-input"
+                  value={modalDiscountReason}
+                  onChange={(e) => setModalDiscountReason(e.target.value)}
+                  style={{ marginBottom: '8px' }}
+                >
+                  {PATIENT_DISCOUNT_REASONS.map((r, i) => (
+                    <option key={i} value={r}>{r}</option>
+                  ))}
+                </select>
+
+                {modalDiscountReason === 'بند مخصص آخر' && (
+                  <input
+                    type="text"
+                    required
+                    placeholder="اكتب سبب الخصم المخصص..."
+                    className="form-input"
+                    value={modalCustomReason}
+                    onChange={(e) => setModalCustomReason(e.target.value)}
+                  />
+                )}
+              </div>
+
+              {/* Authorized By */}
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
+                  المفوّض / صاحب القرار (اختياري)
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: د. محمد (مدير المركز) أو الاستقبال"
+                  value={modalAuthorizedBy}
+                  onChange={(e) => setModalAuthorizedBy(e.target.value)}
+                />
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
+                  ملاحظات أو مبرر الحالة (تظهر لمدير المركز في الحسابات)
+                </label>
+                <textarea
+                  rows={2}
+                  className="form-input"
+                  placeholder="مثال: بناء على فحص الحالة وموافقة الطبيب..."
+                  value={modalNotes}
+                  onChange={(e) => setModalNotes(e.target.value)}
+                />
+              </div>
+
+              {/* Live Preview Box */}
+              {(() => {
+                const base = Number(
+                  selectedApptForDiscount.originalAmount ||
+                  selectedApptForDiscount.basePrice ||
+                  selectedApptForDiscount.totalCost ||
+                  selectedApptForDiscount.fees ||
+                  350
+                );
+                const calc = calculateDiscountValues(base, modalDiscountType, modalDiscountValue);
+                return (
+                  <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '12px', padding: '12px 16px', fontSize: '0.85rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                      <span style={{ color: '#475569' }}>السعر الأساسي للخدمة:</span>
+                      <strong style={{ color: '#0f172a' }}>{formatCurrency(base)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span style={{ color: '#059669', fontWeight: 700 }}>قيمة الخصم المحسوبة:</span>
+                      <strong style={{ color: '#059669' }}>-{formatCurrency(calc.discountAmount)} ({calc.ratePercent}%)</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #86efac', paddingTop: '6px', fontSize: '0.98rem' }}>
+                      <span style={{ fontWeight: 800, color: '#166534' }}>المحصل النهائي من المريض:</span>
+                      <strong style={{ color: '#166534', fontSize: '1.2rem', fontWeight: 900 }}>{formatCurrency(calc.finalAmount)}</strong>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="submit"
+                  disabled={submittingDiscount}
+                  className="btn btn-primary"
+                  style={{
+                    flex: 1,
+                    padding: '12px',
+                    borderRadius: '12px',
+                    fontWeight: 900,
+                    fontSize: '0.95rem',
+                    background: 'linear-gradient(135deg, #059669, #10b981)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  {submittingDiscount ? (
+                    <span>جارٍ حفظ الخصم...</span>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={18} />
+                      <span>اعتماد وحفظ الخصم 🏷️</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDiscountModalOpen(false)}
+                  className="btn btn-outline"
+                  style={{ padding: '12px 20px', borderRadius: '12px' }}
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </ReceptionLayout>
   );
 }

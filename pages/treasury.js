@@ -356,6 +356,10 @@ export default function ReceptionTreasuryPage() {
         time: a.time || '—',
         receiptNo: a.id.slice(-6).toUpperCase(),
         notes: a.assignedRoom ? `الغرفة: ${a.assignedRoom}` : '',
+        hasDiscount: Boolean(a.hasDiscount || Number(a.discountAmount) > 0),
+        discountAmount: Number(a.discountAmount || 0),
+        originalAmount: Number(a.originalAmount || 0),
+        discountReason: a.discountReason || '',
       });
     });
 
@@ -416,6 +420,9 @@ export default function ReceptionTreasuryPage() {
     const digitalTotal = instaPayTotal + cardTotal + walletTotal;
     const netOverall = totalIncome - totalExpense;
 
+    const totalDiscountsToday = appointments.reduce((sum, a) => sum + Number(a.discountAmount || 0), 0);
+    const discountedCountToday = appointments.filter((a) => (a.hasDiscount || Number(a.discountAmount) > 0)).length;
+
     return {
       totalIncome,
       totalExpense,
@@ -428,6 +435,8 @@ export default function ReceptionTreasuryPage() {
       digitalTotal,
       netOverall,
       unpaidAppointments,
+      totalDiscountsToday,
+      discountedCountToday,
     };
   }, [unifiedTransactions]);
 
@@ -696,6 +705,29 @@ export default function ReceptionTreasuryPage() {
               {summary.unpaidAppointments > 0
                 ? `يوجد ${formatCurrency(summary.unpaidAppointments)} غير محصل`
                 : 'جميع الحسابات مستوفاة'}
+            </div>
+          </div>
+
+          {/* Card 6: Discounts & Concessions Granted Today */}
+          <div
+            className="glass-panel"
+            style={{
+              padding: '18px',
+              border: '1.5px solid #86efac',
+              background: '#f0fdf4',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '0.78rem', color: '#166534', fontWeight: 800 }}>
+                خصومات وتسهيلات اليوم 🏷️
+              </span>
+              <Tag size={20} color="#15803d" />
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#15803d', marginTop: '6px' }}>
+              -{formatCurrency(summary.totalDiscountsToday)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: '#166534', marginTop: '3px', fontWeight: 700 }}>
+              {summary.discountedCountToday} حالة تم تطبيق خصم لها
             </div>
           </div>
         </div>

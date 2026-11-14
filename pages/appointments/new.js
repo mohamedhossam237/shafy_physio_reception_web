@@ -10,6 +10,9 @@ import {
   DollarSign,
   Search,
   MessageCircle,
+  Tag,
+  Percent,
+  Check,
 } from 'lucide-react';
 import {
   collection,
@@ -37,6 +40,11 @@ import {
   buildBookingWhatsAppMessage,
   sendOrOpenWhatsAppNotification,
 } from '@/lib/wapilot';
+import {
+  PATIENT_DISCOUNT_REASONS,
+  calculateDiscountValues,
+  applyPatientDiscount,
+} from '@/lib/discountService';
 
 export default function BookNewAppointmentPage() {
   const router = useRouter();
@@ -78,6 +86,15 @@ export default function BookNewAppointmentPage() {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [sendWhatsApp, setSendWhatsApp] = useState(true);
   const [notes, setNotes] = useState('');
+
+  // Patient Discount & Special Rates (تخفيضات وتسهيلات الاستقبال)
+  const [hasDiscount, setHasDiscount] = useState(false);
+  const [discountType, setDiscountType] = useState('fixed'); // 'fixed' | 'percentage'
+  const [discountValue, setDiscountValue] = useState('50');
+  const [discountReason, setDiscountReason] = useState(PATIENT_DISCOUNT_REASONS[0]);
+  const [customDiscountReason, setCustomDiscountReason] = useState('');
+  const [discountAuthorizedBy, setDiscountAuthorizedBy] = useState('');
+  const [discountNotes, setDiscountNotes] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -242,7 +259,21 @@ export default function BookNewAppointmentPage() {
     setPatientPhone(`000${rand}`);
   };
 
-  const totalCalculated = (Number(sessionFee) || 0) + (Number(extraCost) || 0);
+  const totalBeforeDiscount = (Number(sessionFee) || 0) + (Number(extraCost) || 0);
+
+  const discountCalc = useMemo(() => {
+    if (!hasDiscount) {
+      return {
+        discountAmount: 0,
+        ratePercent: 0,
+        finalAmount: totalBeforeDiscount,
+      };
+    }
+    return calculateDiscountValues(totalBeforeDiscount, discountType, discountValue);
+  }, [hasDiscount, totalBeforeDiscount, discountType, discountValue]);
+
+  const finalPayable = discountCalc.finalAmount;
+  const totalCalculated = finalPayable;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -310,6 +341,11 @@ export default function BookNewAppointmentPage() {
       }
 
       const isPaidNow = paymentStatus === 'paid';
+      const effectiveReason = discountReason === 'بند مخصص آخر' ? (customDiscountReason.trim() || 'بند مخصص') : discountReason;
+      const effectiveAuth = (discountAuthorizedBy || '').trim() || profile?.name_ar || profile?.name || 'موظف الاستقبال';
+      const isDiscounted = hasDiscount && discountCalc.discountAmount > 0;
+      const nowIso = new Date().toISOString();
+
       const appointmentPayload = {
         patientId: finalPatientId,
         patientName: patientName.trim(),
@@ -330,13 +366,25 @@ export default function BookNewAppointmentPage() {
         bookingTypeLabel: selectedTypeObj.label,
         packageId: selectedPkg ? selectedPkg.id : null,
         packageName: selectedPkg ? selectedPkg.name : selectedTypeObj.label,
-        packagePrice: selectedPkg ? Number(selectedPkg.price) : totalCalculated,
+        packagePrice: selectedPkg ? Number(selectedPkg.price) : totalBeforeDiscount,
         packageSessionsCount: selectedPkg ? Number(selectedPkg.sessionsCount) : 1,
         basePrice: Number(sessionFee) || 0,
         extraCost: Number(extraCost) || 0,
-        fees: totalCalculated,
-        totalCost: totalCalculated,
-        paidAmount: isPaidNow ? totalCalculated : 0,
+        originalAmount: totalBeforeDiscount,
+        hasDiscount: isDiscounted,
+        discountType: isDiscounted ? discountType : null,
+        discountValue: isDiscounted ? Number(discountValue) : 0,
+        discountAmount: isDiscounted ? discountCalc.discountAmount : 0,
+        discountRate: isDiscounted ? discountCalc.ratePercent : 0,
+        discountReason: isDiscounted ? effectiveReason : '',
+        discountNotes: isDiscounted ? discountNotes.trim() : '',
+        discountAuthorizedBy: isDiscounted ? effectiveAuth : '',
+        discountAppliedBy: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+        discountAppliedByUid: user.uid,
+        discountAppliedAt: isDiscounted ? nowIso : null,
+        fees: finalPayable,
+        totalCost: finalPayable,
+        paidAmount: isPaidNow ? finalPayable : 0,
         paid: isPaidNow,
         paymentStatus,
         paymentMethod,
@@ -353,10 +401,61 @@ export default function BookNewAppointmentPage() {
       };
 
       const apptRef = await addDoc(collection(db, 'appointments'), appointmentPayload);
-      await addDoc(collection(db, 'sessions'), {
+      const sessRef = await addDoc(collection(db, 'sessions'), {
         ...appointmentPayload,
         appointmentId: apptRef.id,
       });
+
+      // Record in centralized patient_discounts ledger and update patient profile
+      if (isDiscounted) {
+        try {
+          await addDoc(collection(db, 'patient_discounts'), {
+            centerId: centerId || null,
+            center_id: centerId || null,
+            appointmentId: apptRef.id,
+            sessionId: sessRef.id,
+            patientId: finalPatientId,
+            patientName: patientName.trim(),
+            patientPhone: normalizedPhone,
+            doctorId: selectedDoctorId,
+            doctorName,
+            serviceName: selectedPkg ? selectedPkg.name : selectedTypeObj.label,
+            originalAmount: totalBeforeDiscount,
+            discountType,
+            discountValue: Number(discountValue) || 0,
+            discountAmount: discountCalc.discountAmount,
+            ratePercent: discountCalc.ratePercent,
+            finalAmount: finalPayable,
+            discountReason: effectiveReason,
+            discountNotes: discountNotes.trim(),
+            authorizedBy: effectiveAuth,
+            receptionistName: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+            receptionistUid: user.uid,
+            date,
+            createdAt: nowIso,
+            createdTimestamp: serverTimestamp(),
+            status: 'applied',
+          });
+
+          await updateDoc(doc(db, 'patients', finalPatientId), {
+            totalDiscountsReceived: increment(discountCalc.discountAmount),
+            lastDiscountDate: nowIso,
+            discountsHistory: arrayUnion({
+              appointmentId: apptRef.id,
+              sessionId: sessRef.id,
+              date,
+              createdAt: nowIso,
+              amount: discountCalc.discountAmount,
+              ratePercent: discountCalc.ratePercent,
+              reason: effectiveReason,
+              receptionistName: profile?.name_ar || profile?.name || 'موظف الاستقبال',
+            }),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        } catch (discErr) {
+          console.warn('Failed recording patient discount:', discErr);
+        }
+      }
 
       if (sendWhatsApp && normalizedPhone && !normalizedPhone.startsWith('000')) {
         const waMsg = buildBookingWhatsAppMessage({
@@ -812,6 +911,211 @@ export default function BookNewAppointmentPage() {
             </div>
           </div>
 
+          {/* ========================================================
+              PATIENT DISCOUNT & FACILITIES (خصومات وتسهيلات المريض)
+             ======================================================== */}
+          <div
+            style={{
+              marginTop: '16px',
+              padding: '16px 20px',
+              borderRadius: '16px',
+              background: hasDiscount ? '#f0fdf4' : '#f8fafc',
+              border: hasDiscount ? '1.5px solid #86efac' : '1px dashed #cbd5e1',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  fontWeight: 900,
+                  fontSize: '0.95rem',
+                  color: hasDiscount ? '#166534' : '#334155',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={hasDiscount}
+                  onChange={(e) => setHasDiscount(e.target.checked)}
+                  style={{ width: '18px', height: '18px', accentColor: '#16a34a' }}
+                />
+                <Tag size={19} color={hasDiscount ? '#16a34a' : '#64748b'} />
+                <span>تطبيق خصم أو تسهيل خاص للمريض (Patient Discount) 🏷️</span>
+              </label>
+
+              {hasDiscount && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('fixed')}
+                    style={{
+                      padding: '4px 12px',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: discountType === 'fixed' ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      background: discountType === 'fixed' ? '#059669' : '#ffffff',
+                      color: discountType === 'fixed' ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    مبلغ ثابت (ج.م)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('percentage')}
+                    style={{
+                      padding: '4px 12px',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: discountType === 'percentage' ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                      background: discountType === 'percentage' ? '#059669' : '#ffffff',
+                      color: discountType === 'percentage' ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    نسبة مئوية (%)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {hasDiscount && (
+              <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534' }}>
+                        {discountType === 'percentage' ? 'نسبة الخصم (%) *' : 'قيمة الخصم (ج.م) *'}
+                      </label>
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                        {(discountType === 'percentage'
+                          ? [10, 20, 30, 50, 100]
+                          : [50, 100, 150, 200, 350]
+                        ).map((val) => (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => setDiscountValue(String(val))}
+                            style={{
+                              background: discountValue === String(val) ? '#059669' : '#ffffff',
+                              color: discountValue === String(val) ? '#ffffff' : '#166534',
+                              border: '1px solid #86efac',
+                              borderRadius: '6px',
+                              padding: '2px 7px',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {discountType === 'percentage' ? `${val}%` : `-${val}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      max={discountType === 'percentage' ? 100 : totalBeforeDiscount}
+                      className="form-input"
+                      value={discountValue}
+                      onChange={(e) => setDiscountValue(e.target.value)}
+                      style={{ fontWeight: 900, color: '#059669' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534', display: 'block', marginBottom: '6px' }}>
+                      سبب ومبرر الخصم *
+                    </label>
+                    <select
+                      className="form-input"
+                      value={discountReason}
+                      onChange={(e) => setDiscountReason(e.target.value)}
+                    >
+                      {PATIENT_DISCOUNT_REASONS.map((r, i) => (
+                        <option key={i} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534', display: 'block', marginBottom: '6px' }}>
+                      المفوّض / صاحب صلاحية الخصم
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="مثال: موظف الاستقبال أو د. محمد (مدير المركز)"
+                      value={discountAuthorizedBy}
+                      onChange={(e) => setDiscountAuthorizedBy(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {discountReason === 'بند مخصص آخر' && (
+                  <div>
+                    <label style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534', display: 'block', marginBottom: '4px' }}>
+                      اكتب بند الخصم المخصص *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="اذكر البند بالتفصيل..."
+                      className="form-input"
+                      value={customDiscountReason}
+                      onChange={(e) => setCustomDiscountReason(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 800, color: '#166534', display: 'block', marginBottom: '4px' }}>
+                    ملاحظات أو تفاصيل الخصم (تظهر للإدارة بالتقرير المالي)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="مثال: خصم لظروف المريض الاجتماعية أو قريب الموظف فلان..."
+                    value={discountNotes}
+                    onChange={(e) => setDiscountNotes(e.target.value)}
+                  />
+                </div>
+
+                {/* Calculation live badge */}
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #bbf7d0',
+                    borderRadius: '12px',
+                    padding: '10px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                    fontSize: '0.86rem',
+                  }}
+                >
+                  <div style={{ color: '#475569' }}>
+                    السعر قبل الخصم: <strong style={{ color: '#0f172a' }}>{formatCurrency(totalBeforeDiscount)}</strong>
+                  </div>
+                  <div style={{ color: '#059669', fontWeight: 800 }}>
+                    قيمة الخصم: -{formatCurrency(discountCalc.discountAmount)} ({discountCalc.ratePercent}%)
+                  </div>
+                  <div style={{ color: '#047857', fontWeight: 900, fontSize: '0.98rem' }}>
+                    المطلوب سداده بعد الخصم: {formatCurrency(discountCalc.finalAmount)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div
             style={{
               marginTop: '16px',
@@ -846,8 +1150,16 @@ export default function BookNewAppointmentPage() {
               <span>إرسال رسالة تأكيد الموعد تلقائياً للمريض عبر واتساب (WAPilot)</span>
             </label>
 
-            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#065f46' }}>
-              الإجمالي المطلوب: {formatCurrency(totalCalculated)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              {hasDiscount && discountCalc.discountAmount > 0 && (
+                <div style={{ textAlign: 'left', fontSize: '0.82rem', color: '#64748b' }}>
+                  <div>قبل الخصم: <del>{formatCurrency(totalBeforeDiscount)}</del></div>
+                  <div style={{ color: '#059669', fontWeight: 800 }}>خصم: -{formatCurrency(discountCalc.discountAmount)}</div>
+                </div>
+              )}
+              <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#065f46' }}>
+                الإجمالي المطلوب: {formatCurrency(finalPayable)}
+              </div>
             </div>
           </div>
         </div>
