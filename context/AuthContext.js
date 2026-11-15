@@ -3,7 +3,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut } 
 import { auth, db } from '../lib/firebase';
 import { doc, getDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { useRouter } from 'next/router';
-import { DEFAULT_PACKAGES, CENTER_ROOMS, DEFAULT_DEVICES } from '../lib/utils';
+import { DEFAULT_PACKAGES, CENTER_ROOMS, DEFAULT_DEVICES, DEFAULT_SERVICES } from '../lib/utils';
 
 const AuthContext = createContext({
   user: null,
@@ -15,6 +15,7 @@ const AuthContext = createContext({
   centerPackages: DEFAULT_PACKAGES,
   centerRooms: CENTER_ROOMS,
   centerDevices: DEFAULT_DEVICES,
+  centerServices: DEFAULT_SERVICES,
   isReceptionist: false,
   authError: null,
   loading: true,
@@ -32,6 +33,7 @@ export const AuthProvider = ({ children }) => {
   const [centerPackages, setCenterPackages] = useState(DEFAULT_PACKAGES);
   const [centerRooms, setCenterRooms] = useState(CENTER_ROOMS);
   const [centerDevices, setCenterDevices] = useState(DEFAULT_DEVICES);
+  const [centerServices, setCenterServices] = useState(DEFAULT_SERVICES);
   const [authError, setAuthError] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -56,7 +58,28 @@ export const AuthProvider = ({ children }) => {
           if (Array.isArray(centerData.devices) && centerData.devices.length > 0) {
             setCenterDevices(centerData.devices);
           }
+          if (Array.isArray(centerData.services) && centerData.services.length > 0) {
+            setCenterServices(centerData.services);
+          }
         }
+
+        // Also query center_services collection for real-time services
+        try {
+          const [srvSnap1, srvSnap2] = await Promise.all([
+            getDocs(query(collection(db, 'center_services'), where('center_id', '==', resolvedCenterId))).catch(() => ({ docs: [] })),
+            getDocs(query(collection(db, 'center_services'), where('centerId', '==', resolvedCenterId))).catch(() => ({ docs: [] })),
+          ]);
+          const sMap = new Map();
+          if (Array.isArray(centerData.services)) {
+            centerData.services.forEach((s) => s && s.id && sMap.set(s.id, s));
+          }
+          [...srvSnap1.docs, ...srvSnap2.docs].forEach((d) => {
+            sMap.set(d.id, { id: d.id, ...d.data() });
+          });
+          if (sMap.size > 0) {
+            setCenterServices(Array.from(sMap.values()));
+          }
+        } catch (_) {}
       }
 
       // 2. Load all Physiotherapists / Doctors strictly linked to this center
@@ -273,6 +296,7 @@ export const AuthProvider = ({ children }) => {
       centerPackages,
       centerRooms,
       centerDevices,
+      centerServices,
       isReceptionist: Boolean(profile),
       authError,
       loading,
@@ -280,7 +304,7 @@ export const AuthProvider = ({ children }) => {
       logout,
       refreshCenterData,
     }),
-    [user, profile, centerDoctors, centerPackages, centerRooms, centerDevices, authError, loading]
+    [user, profile, centerDoctors, centerPackages, centerRooms, centerDevices, centerServices, authError, loading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

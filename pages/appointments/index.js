@@ -430,7 +430,23 @@ export default function AppointmentsSchedulePage() {
                         }}
                       >
                         <span>👨‍⚕️ {appt.doctorName || 'أخصائي المركز'}</span>
-                        <span>📋 {appt.packageName || appt.bookingTypeLabel || 'جلسة علاج طبيعي'}</span>
+                        {appt.serviceName ? (
+                          <span
+                            style={{
+                              background: '#f0fdfa',
+                              color: '#0f766e',
+                              border: '1px solid #99f6e4',
+                              padding: '2px 8px',
+                              borderRadius: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                            }}
+                          >
+                            ✨ {appt.serviceName}
+                          </span>
+                        ) : (
+                          <span>📋 {appt.packageName || appt.bookingTypeLabel || 'جلسة علاج طبيعي'}</span>
+                        )}
                         {cost > 0 && (
                           <span>
                             💳 {formatCurrency(cost)}

@@ -13,6 +13,7 @@ import {
   Tag,
   Percent,
   Check,
+  Sparkles,
 } from 'lucide-react';
 import {
   collection,
@@ -56,6 +57,7 @@ export default function BookNewAppointmentPage() {
     centerDoctors,
     centerPackages,
     centerRooms,
+    centerServices,
   } = useAuth();
 
   const [patients, setPatients] = useState([]);
@@ -70,8 +72,9 @@ export default function BookNewAppointmentPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [assignedRoom, setAssignedRoom] = useState('');
 
-  // Booking Type & Package
+  // Booking Type, Service & Package
   const [bookingType, setBookingType] = useState('session');
+  const [selectedServiceId, setSelectedServiceId] = useState('');
   const [selectedPackageId, setSelectedPackageId] = useState('');
 
   // Date & Time
@@ -212,16 +215,35 @@ export default function BookNewAppointmentPage() {
     setBookingType(typeObj.id);
     if (typeObj.id !== 'package_session') {
       setSelectedPackageId('');
-      setSessionFee(String(typeObj.defaultPrice));
+      if (selectedServiceId) {
+        const found = (centerServices || []).find((s) => s.id === selectedServiceId);
+        if (found) setSessionFee(String(found.price || typeObj.defaultPrice));
+        else setSessionFee(String(typeObj.defaultPrice));
+      } else {
+        setSessionFee(String(typeObj.defaultPrice));
+      }
     } else if (centerPackages.length > 0) {
       const firstPkg = centerPackages[0];
       setSelectedPackageId(firstPkg.id);
+      setSelectedServiceId('');
       setSessionFee(String(firstPkg.price || 0));
     }
   };
 
+  const handleSelectService = (srv) => {
+    if (!srv || selectedServiceId === srv.id) {
+      setSelectedServiceId('');
+      const defaultType = BOOKING_TYPES.find((t) => t.id === bookingType) || BOOKING_TYPES[0];
+      setSessionFee(String(defaultType.defaultPrice || 350));
+      return;
+    }
+    setSelectedServiceId(srv.id);
+    setSessionFee(String(srv.price || 350));
+  };
+
   const handleSelectPackage = (pkg) => {
     setSelectedPackageId(pkg.id);
+    setSelectedServiceId('');
     setBookingType('package_session');
     setSessionFee(String(pkg.price || 0));
   };
@@ -294,6 +316,7 @@ export default function BookNewAppointmentPage() {
       const doctorName =
         selectedDoc?.name_ar || selectedDoc?.name || 'أخصائي العلاج الطبيعي';
       const selectedPkg = centerPackages.find((p) => p.id === selectedPackageId);
+      const selectedService = (centerServices || []).find((s) => s.id === selectedServiceId);
       const selectedTypeObj =
         BOOKING_TYPES.find((t) => t.id === bookingType) || BOOKING_TYPES[0];
 
@@ -365,9 +388,15 @@ export default function BookNewAppointmentPage() {
         bookingType,
         bookingTypeLabel: selectedTypeObj.label,
         packageId: selectedPkg ? selectedPkg.id : null,
-        packageName: selectedPkg ? selectedPkg.name : selectedTypeObj.label,
+        packageName: selectedPkg ? selectedPkg.name : (selectedService ? selectedService.name : selectedTypeObj.label),
         packagePrice: selectedPkg ? Number(selectedPkg.price) : totalBeforeDiscount,
         packageSessionsCount: selectedPkg ? Number(selectedPkg.sessionsCount) : 1,
+        serviceId: selectedService ? selectedService.id : null,
+        serviceName: selectedService ? selectedService.name : null,
+        servicePrice: selectedService ? Number(selectedService.price) : null,
+        serviceCategory: selectedService ? selectedService.category : null,
+        serviceDoctorSharePercent: selectedService ? Number(selectedService.doctorSharePercent || 50) : null,
+        serviceDuration: selectedService ? Number(selectedService.duration || 30) : null,
         basePrice: Number(sessionFee) || 0,
         extraCost: Number(extraCost) || 0,
         originalAmount: totalBeforeDiscount,
@@ -419,7 +448,7 @@ export default function BookNewAppointmentPage() {
             patientPhone: normalizedPhone,
             doctorId: selectedDoctorId,
             doctorName,
-            serviceName: selectedPkg ? selectedPkg.name : selectedTypeObj.label,
+            serviceName: selectedService ? selectedService.name : (selectedPkg ? selectedPkg.name : selectedTypeObj.label),
             originalAmount: totalBeforeDiscount,
             discountType,
             discountValue: Number(discountValue) || 0,
@@ -464,8 +493,8 @@ export default function BookNewAppointmentPage() {
           centerName,
           date,
           time: format12h(time),
-          bookingTypeLabel: selectedTypeObj.label,
-          packageName: selectedPkg?.name,
+          bookingTypeLabel: selectedService ? selectedService.name : selectedTypeObj.label,
+          packageName: selectedService ? selectedService.name : selectedPkg?.name,
           totalCost: totalCalculated,
         });
         await sendOrOpenWhatsAppNotification(normalizedPhone, waMsg, false);
@@ -742,6 +771,139 @@ export default function BookNewAppointmentPage() {
                 );
               })}
             </div>
+          </div>
+
+          {/* Center Services Selector (خدمات وتخصصات المركز الإضافية المضافة من الإدارة) */}
+          <div className="form-group" style={{ marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <label className="form-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Sparkles size={16} color="#0d9488" />
+                <span>الخدمة العلاجية أو التقنية المحددة للجلسة (بتكلفة منفصلة):</span>
+              </label>
+              {selectedServiceId && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectService(null)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#64748b',
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                  }}
+                >
+                  إعادة تعيين للخدمة العامة ✕
+                </button>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              {/* Option 1: Standard Physio Session */}
+              <button
+                type="button"
+                onClick={() => handleSelectService(null)}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '14px',
+                  border: `2px solid ${!selectedServiceId ? '#0d9488' : '#e2e8f0'}`,
+                  background: !selectedServiceId ? '#f0fdfa' : '#ffffff',
+                  color: !selectedServiceId ? '#0f766e' : '#334155',
+                  fontWeight: 900,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  textAlign: 'right',
+                  fontFamily: 'inherit',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <div>{!selectedServiceId ? '✓ ' : ''}جلسة علاج طبيعي قياسية</div>
+                <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px' }}>
+                  علاج عام • {formatCurrency(350)}
+                </div>
+              </button>
+
+              {/* Options from Admin configured centerServices */}
+              {(centerServices || [])
+                .filter((s) => s.status !== 'inactive')
+                .map((srv) => {
+                  const isSel = selectedServiceId === srv.id;
+                  return (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      onClick={() => handleSelectService(srv)}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '14px',
+                        border: `2px solid ${isSel ? '#0d9488' : '#e2e8f0'}`,
+                        background: isSel ? '#f0fdfa' : '#ffffff',
+                        color: isSel ? '#0f766e' : '#334155',
+                        fontWeight: 900,
+                        fontSize: '0.84rem',
+                        cursor: 'pointer',
+                        textAlign: 'right',
+                        fontFamily: 'inherit',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>{isSel ? '✓ ' : ''}{srv.name}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                        <span style={{ fontSize: '0.74rem', color: '#0d9488', fontWeight: 800 }}>
+                          {formatCurrency(srv.price)} (تكلفة منفصلة)
+                        </span>
+                        <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                          {srv.duration || 30} دقيقة
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+
+            {/* Selected Service Detailed Banner */}
+            {selectedServiceId && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  background: '#f0fdfa',
+                  border: '1px solid #99f6e4',
+                  borderRadius: '12px',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                }}
+              >
+                {(() => {
+                  const curSrv = (centerServices || []).find((s) => s.id === selectedServiceId);
+                  if (!curSrv) return null;
+                  return (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Sparkles size={16} color="#0d9488" />
+                        <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f766e' }}>
+                          الخدمة المحددة للجلسة: <strong>{curSrv.name}</strong> ({curSrv.category})
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#115e59', fontWeight: 800 }}>
+                        السعر المحدد للخدمة: {formatCurrency(curSrv.price)} (تم تطبيقها تلقائياً)
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           {bookingType === 'package_session' && (
