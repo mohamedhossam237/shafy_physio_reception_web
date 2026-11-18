@@ -67,7 +67,7 @@ export const PAYMENT_METHODS = [
 ];
 
 export default function ReceptionTreasuryPage() {
-  const { user, profile, centerId, centerName, centerDoctors } = useAuth();
+  const { user, profile, centerId, centerName, centerDoctors, centerSessionPrice } = useAuth();
   const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [appointments, setAppointments] = useState([]);
   const [manualTransactions, setManualTransactions] = useState([]);
@@ -1081,7 +1081,7 @@ export default function ReceptionTreasuryPage() {
                   <input
                     type="number"
                     className="form-input"
-                    placeholder="350"
+                    placeholder={String(centerSessionPrice || 350)}
                     value={incAmount}
                     onChange={(e) => setIncAmount(e.target.value)}
                     required

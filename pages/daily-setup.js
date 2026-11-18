@@ -39,7 +39,7 @@ import { getTodayString, formatCurrency, format12h } from '@/lib/utils';
 import { INCOME_CATEGORIES, EXPENSE_CATEGORIES, PAYMENT_METHODS } from './treasury';
 
 export default function StaffQualityControlPage() {
-  const { user, profile, centerId, centerName, centerDoctors } = useAuth();
+  const { user, profile, centerId, centerName, centerDoctors, centerSessionPrice } = useAuth();
   const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [qualityData, setQualityData] = useState({});
   const [transactions, setTransactions] = useState([]);
@@ -388,7 +388,7 @@ export default function StaffQualityControlPage() {
 
     // 1. Auto-count from all today's appointments / sessions
     todayAppointments.forEach((a) => {
-      const amt = Number(a.paidAmount ?? a.totalCost ?? a.fees ?? a.packagePrice ?? a.sessionPrice ?? 350) || 0;
+      const amt = Number(a.paidAmount ?? a.totalCost ?? a.fees ?? a.packagePrice ?? a.sessionPrice ?? centerSessionPrice ?? 350) || 0;
       const isPaid = a.paid === true || a.paymentStatus === 'paid' || Number(a.paidAmount) > 0;
       if (amt > 0) {
         autoApptsTotal += amt;
@@ -1295,7 +1295,7 @@ export default function StaffQualityControlPage() {
                   <input
                     type="number"
                     className="form-input"
-                    placeholder="350"
+                    placeholder={String(centerSessionPrice || 350)}
                     value={incAmount}
                     onChange={(e) => setIncAmount(e.target.value)}
                     required

@@ -36,7 +36,7 @@ import {
 } from '@/lib/discountService';
 
 export default function AppointmentsSchedulePage() {
-  const { user, profile, centerId, centerName, centerDoctors } = useAuth();
+  const { user, profile, centerId, centerName, centerDoctors, centerSessionPrice } = useAuth();
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(getTodayString());
@@ -82,6 +82,7 @@ export default function AppointmentsSchedulePage() {
       selectedApptForDiscount.basePrice ||
       selectedApptForDiscount.totalCost ||
       selectedApptForDiscount.fees ||
+      centerSessionPrice ||
       350
     );
 
@@ -645,7 +646,7 @@ export default function AppointmentsSchedulePage() {
                   <div style={{ display: 'flex', gap: '4px' }}>
                     {(modalDiscountType === 'percentage'
                       ? [10, 20, 30, 50, 100]
-                      : [50, 100, 150, 200, 350]
+                      : [50, 100, 150, 200, centerSessionPrice || 350]
                     ).map((val) => (
                       <button
                         key={val}
@@ -741,6 +742,7 @@ export default function AppointmentsSchedulePage() {
                   selectedApptForDiscount.basePrice ||
                   selectedApptForDiscount.totalCost ||
                   selectedApptForDiscount.fees ||
+                  centerSessionPrice ||
                   350
                 );
                 const calc = calculateDiscountValues(base, modalDiscountType, modalDiscountValue);

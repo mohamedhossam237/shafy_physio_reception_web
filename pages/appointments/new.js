@@ -58,6 +58,9 @@ export default function BookNewAppointmentPage() {
     centerPackages,
     centerRooms,
     centerServices,
+    centerSessionPrice,
+    centerAssessmentPrice,
+    centerFollowupPrice,
   } = useAuth();
 
   const [patients, setPatients] = useState([]);
@@ -72,6 +75,16 @@ export default function BookNewAppointmentPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [assignedRoom, setAssignedRoom] = useState('');
 
+  // Dynamic booking types reflecting admin pricing configuration
+  const bookingTypes = useMemo(() => {
+    return BOOKING_TYPES.map((t) => {
+      if (t.id === 'session') return { ...t, defaultPrice: Number(centerSessionPrice || 350) };
+      if (t.id === 'assessment') return { ...t, defaultPrice: Number(centerAssessmentPrice || 400) };
+      if (t.id === 'followup') return { ...t, defaultPrice: Number(centerFollowupPrice || 200) };
+      return t;
+    });
+  }, [centerSessionPrice, centerAssessmentPrice, centerFollowupPrice]);
+
   // Booking Type, Service & Package
   const [bookingType, setBookingType] = useState('session');
   const [selectedServiceId, setSelectedServiceId] = useState('');
@@ -83,12 +96,19 @@ export default function BookNewAppointmentPage() {
   const [bookedSlots, setBookedSlots] = useState([]);
 
   // Financials & Reception Collection
-  const [sessionFee, setSessionFee] = useState('350');
+  const [sessionFee, setSessionFee] = useState(String(centerSessionPrice || 350));
   const [extraCost, setExtraCost] = useState('0');
   const [paymentStatus, setPaymentStatus] = useState('paid');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [sendWhatsApp, setSendWhatsApp] = useState(true);
   const [notes, setNotes] = useState('');
+
+  // Automatically sync sessionFee when center pricing finishes loading
+  useEffect(() => {
+    if (centerSessionPrice && bookingType === 'session' && !selectedServiceId && !selectedPackageId) {
+      setSessionFee(String(centerSessionPrice));
+    }
+  }, [centerSessionPrice, bookingType, selectedServiceId, selectedPackageId]);
 
   // Patient Discount & Special Rates (تخفيضات وتسهيلات الاستقبال)
   const [hasDiscount, setHasDiscount] = useState(false);
@@ -233,12 +253,12 @@ export default function BookNewAppointmentPage() {
   const handleSelectService = (srv) => {
     if (!srv || selectedServiceId === srv.id) {
       setSelectedServiceId('');
-      const defaultType = BOOKING_TYPES.find((t) => t.id === bookingType) || BOOKING_TYPES[0];
-      setSessionFee(String(defaultType.defaultPrice || 350));
+      const defaultType = bookingTypes.find((t) => t.id === bookingType) || bookingTypes[0];
+      setSessionFee(String(defaultType.defaultPrice || centerSessionPrice || 350));
       return;
     }
     setSelectedServiceId(srv.id);
-    setSessionFee(String(srv.price || 350));
+    setSessionFee(String(srv.price || centerSessionPrice || 350));
   };
 
   const handleSelectPackage = (pkg) => {
@@ -318,7 +338,7 @@ export default function BookNewAppointmentPage() {
       const selectedPkg = centerPackages.find((p) => p.id === selectedPackageId);
       const selectedService = (centerServices || []).find((s) => s.id === selectedServiceId);
       const selectedTypeObj =
-        BOOKING_TYPES.find((t) => t.id === bookingType) || BOOKING_TYPES[0];
+        bookingTypes.find((t) => t.id === bookingType) || bookingTypes[0];
 
       const normalizedPhone = patientPhone.trim()
         ? normalizeEgyptianPhone(patientPhone.trim())
@@ -743,7 +763,7 @@ export default function BookNewAppointmentPage() {
                 gap: '10px',
               }}
             >
-              {BOOKING_TYPES.map((t) => {
+              {bookingTypes.map((t) => {
                 const active = bookingType === t.id;
                 return (
                   <button
@@ -825,7 +845,7 @@ export default function BookNewAppointmentPage() {
               >
                 <div>{!selectedServiceId ? '✓ ' : ''}جلسة علاج طبيعي قياسية</div>
                 <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: '3px' }}>
-                  علاج عام • {formatCurrency(350)}
+                  علاج عام • {formatCurrency(centerSessionPrice || 350)}
                 </div>
               </button>
 
@@ -1158,7 +1178,7 @@ export default function BookNewAppointmentPage() {
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                         {(discountType === 'percentage'
                           ? [10, 20, 30, 50, 100]
-                          : [50, 100, 150, 200, 350]
+                          : [50, 100, 150, 200, centerSessionPrice || 350]
                         ).map((val) => (
                           <button
                             key={val}

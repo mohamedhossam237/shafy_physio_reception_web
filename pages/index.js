@@ -53,6 +53,7 @@ export default function ReceptionHomeDashboard() {
     centerDoctors,
     centerRooms,
     centerDevices,
+    centerSessionPrice,
   } = useAuth();
 
   const [appointments, setAppointments] = useState([]);
@@ -277,6 +278,7 @@ export default function ReceptionHomeDashboard() {
           appt.fees ??
           appt.packagePrice ??
           appt.sessionPrice ??
+          centerSessionPrice ??
           350
       )
     );

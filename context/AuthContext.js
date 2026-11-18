@@ -34,6 +34,9 @@ export const AuthProvider = ({ children }) => {
   const [centerRooms, setCenterRooms] = useState(CENTER_ROOMS);
   const [centerDevices, setCenterDevices] = useState(DEFAULT_DEVICES);
   const [centerServices, setCenterServices] = useState(DEFAULT_SERVICES);
+  const [centerSessionPrice, setCenterSessionPrice] = useState(350);
+  const [centerAssessmentPrice, setCenterAssessmentPrice] = useState(400);
+  const [centerFollowupPrice, setCenterFollowupPrice] = useState(200);
   const [authError, setAuthError] = useState(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -60,6 +63,15 @@ export const AuthProvider = ({ children }) => {
           }
           if (Array.isArray(centerData.services) && centerData.services.length > 0) {
             setCenterServices(centerData.services);
+          }
+          if (centerData.defaultSessionPrice !== undefined || centerData.sessionPrice !== undefined) {
+            setCenterSessionPrice(Number(centerData.defaultSessionPrice ?? centerData.sessionPrice ?? 350));
+          }
+          if (centerData.assessmentPrice !== undefined) {
+            setCenterAssessmentPrice(Number(centerData.assessmentPrice ?? 400));
+          }
+          if (centerData.followupPrice !== undefined) {
+            setCenterFollowupPrice(Number(centerData.followupPrice ?? 200));
           }
         }
 
@@ -297,6 +309,10 @@ export const AuthProvider = ({ children }) => {
       centerRooms,
       centerDevices,
       centerServices,
+      centerSessionPrice,
+      defaultSessionPrice: centerSessionPrice,
+      centerAssessmentPrice,
+      centerFollowupPrice,
       isReceptionist: Boolean(profile),
       authError,
       loading,
@@ -304,7 +320,7 @@ export const AuthProvider = ({ children }) => {
       logout,
       refreshCenterData,
     }),
-    [user, profile, centerDoctors, centerPackages, centerRooms, centerDevices, centerServices, authError, loading]
+    [user, profile, centerDoctors, centerPackages, centerRooms, centerDevices, centerServices, centerSessionPrice, centerAssessmentPrice, centerFollowupPrice, authError, loading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
