@@ -11,6 +11,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   X,
+  Dumbbell,
 } from 'lucide-react';
 import {
   collection,
@@ -386,6 +387,25 @@ export default function ReceptionPatientsPage() {
                         <span>حضور جلسة (-1)</span>
                       </button>
                     )}
+
+                    <Link
+                      href={`/exercises?patientId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name || p.name_ar || '')}&phone=${encodeURIComponent(p.phone || p.mobile || '')}&diagnosis=${encodeURIComponent(p.diagnosis || '')}`}
+                      className="btn btn-outline"
+                      style={{
+                        padding: '7px 11px',
+                        fontSize: '0.75rem',
+                        borderColor: '#99f6e4',
+                        color: '#0f766e',
+                        background: '#f0fdfa',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                      title="إرسال تمارين منزلية عبر واتساب"
+                    >
+                      <Dumbbell size={14} color="#0d9488" />
+                      <span>تمارين واتساب</span>
+                    </Link>
 
                     <Link
                       href={`/appointments/new?patientId=${encodeURIComponent(p.id)}`}

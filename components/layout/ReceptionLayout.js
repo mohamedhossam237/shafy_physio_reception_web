@@ -20,6 +20,7 @@ import {
   Sparkles,
   Clock,
   Building2,
+  Dumbbell,
 } from 'lucide-react';
 
 const MENU_ITEMS = [
@@ -28,6 +29,7 @@ const MENU_ITEMS = [
   { label: 'جدول المواعيد والجلسات', path: '/appointments', icon: CalendarDays },
   { label: 'سجل المرضى والباقات', path: '/patients', icon: Users },
   { label: 'تسجيل مريض جديد', path: '/patients/new', icon: UserPlus },
+  { label: 'مكتبة التمارين والتأهيل المنزلي', path: '/exercises', icon: Dumbbell },
   { label: 'ضبط جودة الفريق والتقرير اليومي', path: '/daily-setup', icon: ShieldCheck },
   { label: 'الأخصائيون والغرف والأجهزة', path: '/doctors', icon: Stethoscope },
   { label: 'الخزينة والمالية (صادر ووارد)', path: '/treasury', icon: Wallet },
