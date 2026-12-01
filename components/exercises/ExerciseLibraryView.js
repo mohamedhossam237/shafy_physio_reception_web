@@ -26,6 +26,8 @@ import {
   Award,
   RefreshCw,
   Zap,
+  Video,
+  Save,
 } from 'lucide-react';
 import {
   fetchExercisesFromDb,
@@ -41,9 +43,13 @@ import {
   buildExerciseProgramWhatsAppMessage,
   sendOrOpenExerciseProgramWhatsApp,
   normalizeEgyptianPhone,
+  normalizeVideoUrl,
+  getPrescriptionVideoUrl,
+  getMissingPrescriptionVideo,
+  buildExerciseYouTubeSearchUrl,
 } from '@/lib/exerciseService';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 export default function ExerciseLibraryView({
   initialPatient = null,
@@ -77,7 +83,12 @@ export default function ExerciseLibraryView({
   const [failedImages, setFailedImages] = useState({});
 
   // Full Clinical Details Modal State ("نبين كل التفاصيل")
-  const [selectedExerciseForModal, setSelectedExerciseForModal] = useState(null);
+  const [selectedExerciseForModal, setModalExercise] = useState(null);
+  const [modalVideoUrlDraft, setModalVideoUrlDraft] = useState('');
+
+  // Shared Center Video Links per Exercise (Synced between Doctor, Admin, and Reception)
+  const [centerExerciseVideos, setCenterExerciseVideos] = useState({});
+  const [savingVideoId, setSavingVideoId] = useState(null);
 
   // Image Zoom Modal State
   const [previewImageUrl, setPreviewImageUrl] = useState(null);
@@ -87,6 +98,7 @@ export default function ExerciseLibraryView({
   const [isPrescriptionDrawerOpen, setIsPrescriptionDrawerOpen] = useState(false);
 
   // Patient Info for WhatsApp
+  const [selectedPatientId, setSelectedPatientId] = useState(initialPatient?.id || null);
   const [patientName, setPatientName] = useState(initialPatient?.name || initialPatient?.name_ar || '');
   const [patientPhone, setPatientPhone] = useState(initialPatient?.phone || initialPatient?.mobile || '');
   const [diagnosis, setDiagnosis] = useState(
@@ -126,6 +138,80 @@ export default function ExerciseLibraryView({
     'الحفاظ على استقامة الظهر وتجنب التحديب',
     'الأداء ببطء وتحكم دون أي حركات مفاجئة',
   ];
+
+  // Load shared center exercise video links (shared across Doctor, Admin & Reception)
+  useEffect(() => {
+    let active = true;
+    setCenterExerciseVideos({});
+    async function loadCenterExerciseVideos() {
+      if (!db || !centerId) return;
+      try {
+        const snap = await getDoc(doc(db, 'physio_centers', centerId));
+        if (active && snap.exists()) {
+          const data = snap.data();
+          if (data?.exerciseVideos && typeof data.exerciseVideos === 'object') {
+            setCenterExerciseVideos(data.exerciseVideos);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load center exercise videos:', err);
+      }
+    }
+    loadCenterExerciseVideos();
+    return () => {
+      active = false;
+    };
+  }, [centerId]);
+
+  const setSelectedExerciseForModal = (exercise) => {
+    setModalExercise(exercise);
+    if (!exercise) return;
+
+    const selected = selectedExercises.find((item) => item.id === exercise.id);
+    setModalVideoUrlDraft(
+      selected?.prescribedVideoUrl ??
+        (normalizeVideoUrl(centerExerciseVideos[exercise.id]) || normalizeVideoUrl(exercise.videoUrl))
+    );
+  };
+
+  // Save a default video link for an exercise to the center library (shared by Doctor, Admin & Reception)
+  const handleSaveCenterExerciseVideo = async (exerciseId, rawUrl) => {
+    if (savingVideoId !== null) return;
+    const cleanUrl = normalizeVideoUrl(rawUrl);
+    if (!cleanUrl) {
+      showToast('يرجى لصق رابط فيديو صالح أولاً');
+      return;
+    }
+    setSelectedExercises((prev) =>
+      prev.map((item) =>
+        item.id === exerciseId ? { ...item, prescribedVideoUrl: cleanUrl } : item
+      )
+    );
+
+    if (!db || !centerId) {
+      showToast('تم حفظ رابط الفيديو في الجلسة الحالية 🎥');
+      return;
+    }
+
+    try {
+      setSavingVideoId(exerciseId);
+      await setDoc(
+        doc(db, 'physio_centers', centerId),
+        {
+          exerciseVideos: { [exerciseId]: cleanUrl },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setCenterExerciseVideos((prev) => ({ ...prev, [exerciseId]: cleanUrl }));
+      showToast('تم حفظ رابط الفيديو افتراضياً للتمرين لجميع طاقم المركز 🎥');
+    } catch (err) {
+      console.warn('Could not save center exercise video link:', err);
+      showToast('تعذّر حفظ الرابط كافتراضي للمركز');
+    } finally {
+      setSavingVideoId(null);
+    }
+  };
 
   // Load exercises instantly (page 1) when filters or search change
   useEffect(() => {
@@ -208,18 +294,23 @@ export default function ExerciseLibraryView({
   };
 
   // Toggle exercise in prescription
-  const handleToggleExercise = (exercise) => {
+  const handleToggleExercise = (exercise, overrideVideoUrl = null) => {
     const exists = selectedExercises.find((x) => x.id === exercise.id);
     if (exists) {
       setSelectedExercises((prev) => prev.filter((x) => x.id !== exercise.id));
       showToast(`تم حذف "${exercise.name_ar || exercise.name}" من الروشتة`);
     } else {
+      const resolvedVideoUrl =
+        overrideVideoUrl !== null
+          ? overrideVideoUrl
+          : normalizeVideoUrl(centerExerciseVideos[exercise.id]) || normalizeVideoUrl(exercise.videoUrl);
       const newItem = {
         ...exercise,
         prescribedSets: exercise.defaultSets || '3 مجموعات',
         prescribedReps: exercise.defaultReps || '10-12 تكراراً',
         prescribedHoldTime: exercise.defaultHoldTime || 'ثبات 5 ثوانٍ',
         prescribedFrequency: exercise.defaultFrequency || 'مرتين يومياً',
+        prescribedVideoUrl: resolvedVideoUrl,
         prescribedNotes: '',
       };
       setSelectedExercises((prev) => [...prev, newItem]);
@@ -278,6 +369,7 @@ export default function ExerciseLibraryView({
     if (!patientId) return;
     const found = patientsList.find((p) => p.id === patientId);
     if (found) {
+      setSelectedPatientId(found.id);
       setPatientName(found.name || found.name_ar || '');
       setPatientPhone(found.phone || found.mobile || '');
       setDiagnosis(found.diagnosis || (Array.isArray(found.diagnoses) ? found.diagnoses[0] : '') || '');
@@ -296,22 +388,32 @@ export default function ExerciseLibraryView({
     });
   }, [patientName, currentDoctorName, centerName, diagnosis, selectedExercises, generalNotes]);
 
+  const hasRequiredVideoLinks = () => {
+    const exercise = getMissingPrescriptionVideo(selectedExercises);
+    if (!exercise) return true;
+    alert(`أضف رابط فيديو صالح للتمرين «${exercise.name_ar || exercise.name}» قبل مشاركة الروشتة.`);
+    return false;
+  };
+
   // Open Preview Modal
   const handleOpenPreviewModal = () => {
     if (selectedExercises.length === 0) {
       alert('يرجى اختيار تمرين واحد على الأقل أولاً لإرساله للمريض');
       return;
     }
+    if (!hasRequiredVideoLinks()) return;
     setPreviewMessageText(currentFormattedMessage);
     setShowPreviewModal(true);
   };
 
   // Direct WhatsApp Send
   const handleSendWhatsApp = async () => {
+    if (savingPrescription) return;
     if (selectedExercises.length === 0) {
       alert('يرجى اختيار تمرين واحد على الأقل قبل الإرسال');
       return;
     }
+    if (!hasRequiredVideoLinks()) return;
     const cleanPhone = normalizeEgyptianPhone(patientPhone);
     if (!cleanPhone || cleanPhone.length < 10) {
       alert('يرجى إدخال رقم هاتف صحيح للمريض (موبايل مصري أو دولي مسبوقاً بكود الدولة)');
@@ -322,10 +424,10 @@ export default function ExerciseLibraryView({
       setSavingPrescription(true);
 
       // Save to Firestore history
-      if (db && (initialPatient?.id || centerId)) {
+      if (db && (selectedPatientId || initialPatient?.id || centerId)) {
         try {
           await addDoc(collection(db, 'exercise_prescriptions'), {
-            patientId: initialPatient?.id || null,
+            patientId: selectedPatientId || initialPatient?.id || null,
             patientName: patientName.trim(),
             patientPhone: cleanPhone,
             doctorUid: currentDoctorUid || null,
@@ -343,6 +445,7 @@ export default function ExerciseLibraryView({
               reps: e.prescribedReps || e.defaultReps,
               holdTime: e.prescribedHoldTime || e.defaultHoldTime,
               frequency: e.prescribedFrequency || e.defaultFrequency,
+              videoUrl: getPrescriptionVideoUrl(e),
               notes: e.prescribedNotes || '',
               images: e.images || [],
             })),
@@ -352,6 +455,8 @@ export default function ExerciseLibraryView({
           });
         } catch (dbErr) {
           console.warn('Could not record exercise prescription in Firestore:', dbErr);
+          alert('تعذّر حفظ الروشتة. حاول مرة أخرى قبل إرسالها.');
+          return;
         }
       }
 
@@ -373,6 +478,7 @@ export default function ExerciseLibraryView({
 
   // Copy message to clipboard
   const handleCopyMessage = () => {
+    if (!selectedExercises.length || !hasRequiredVideoLinks()) return;
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(currentFormattedMessage);
       showToast('تم نسخ نص الروشتة بالكامل إلى الحافظة 📋');
@@ -1139,6 +1245,32 @@ export default function ExerciseLibraryView({
                           />
                           <span>{translateLevel(exercise.level)}</span>
                         </div>
+
+                        {/* Saved Video Badge Overlay: Top Left */}
+                        {(centerExerciseVideos[exercise.id] || exercise.videoUrl) && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: '8px',
+                              left: '8px',
+                              background: 'rgba(220, 38, 38, 0.92)',
+                              color: '#ffffff',
+                              padding: '3px 8px',
+                              borderRadius: '7px',
+                              fontSize: '0.66rem',
+                              fontWeight: 900,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              zIndex: 2,
+                              boxShadow: '0 2px 6px rgba(0,0,0,0.16)',
+                            }}
+                            title="يوجد رابط فيديو شرح محفوظ لهذا التمرين"
+                          >
+                            <Video size={11} />
+                            <span>فيديو</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Card Content */}
@@ -1644,6 +1776,169 @@ export default function ExerciseLibraryView({
                           />
                         </div>
 
+                        {/* Per-Exercise Video Link (Doctor / Admin / Reception) */}
+                        <div
+                          style={{
+                            marginBottom: '8px',
+                            background: '#eff6ff',
+                            border: '1px solid #bfdbfe',
+                            borderRadius: '10px',
+                            padding: '8px 10px',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '6px',
+                              marginBottom: '5px',
+                            }}
+                          >
+                            <label
+                              style={{
+                                fontSize: '0.69rem',
+                                color: '#1d4ed8',
+                                fontWeight: 900,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <Video size={12} color="#dc2626" />
+                              <span>رابط فيديو شرح التمرين (مطلوب)</span>
+                            </label>
+                            <a
+                              href={buildExerciseYouTubeSearchUrl(item)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 800,
+                                color: '#dc2626',
+                                textDecoration: 'none',
+                                background: '#ffffff',
+                                border: '1px solid #fecaca',
+                                padding: '2px 6px',
+                                borderRadius: '6px',
+                              }}
+                              title="البحث عن فيديو توضيحي على يوتيوب"
+                            >
+                              بحث يوتيوب 🔍
+                            </a>
+                          </div>
+
+                          <input
+                            type="url"
+                            required
+                            aria-label={`رابط فيديو ${item.name_ar || item.name}`}
+                            aria-invalid={Boolean(item.prescribedVideoUrl?.trim()) && !normalizeVideoUrl(item.prescribedVideoUrl)}
+                            dir="ltr"
+                            placeholder="https://youtube.com/watch?v=... أو رابط الفيديو"
+                            value={item.prescribedVideoUrl || ''}
+                            onChange={(e) =>
+                              handleUpdateExerciseParam(item.id, 'prescribedVideoUrl', e.target.value)
+                            }
+                            style={{
+                              width: '100%',
+                              padding: '6px 8px',
+                              borderRadius: '8px',
+                              border: '1px solid #93c5fd',
+                              fontSize: '0.75rem',
+                              fontFamily: 'inherit',
+                              background: '#ffffff',
+                              boxSizing: 'border-box',
+                            }}
+                          />
+
+                          {item.prescribedVideoUrl?.trim() && !normalizeVideoUrl(item.prescribedVideoUrl) && (
+                            <p style={{ color: '#b91c1c', fontSize: '0.7rem', margin: '4px 0 0' }}>
+                              أدخل رابط فيديو صالحاً.
+                            </p>
+                          )}
+
+                          {normalizeVideoUrl(item.prescribedVideoUrl) && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '6px',
+                                marginTop: '6px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <a
+                                href={normalizeVideoUrl(item.prescribedVideoUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  color: '#0284c7',
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                <ExternalLink size={11} />
+                                <span>معاينة الفيديو</span>
+                              </a>
+
+                              {centerId &&
+                                normalizeVideoUrl(item.prescribedVideoUrl) !==
+                                  centerExerciseVideos[item.id] && (
+                                  <button
+                                    type="button"
+                                    disabled={savingVideoId !== null}
+                                    onClick={() =>
+                                      handleSaveCenterExerciseVideo(
+                                        item.id,
+                                        item.prescribedVideoUrl
+                                      )
+                                    }
+                                    style={{
+                                      background: '#0f766e',
+                                      color: '#ffffff',
+                                      border: 'none',
+                                      padding: '3px 8px',
+                                      borderRadius: '6px',
+                                      fontSize: '0.66rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      fontFamily: 'inherit',
+                                    }}
+                                  >
+                                    <Save size={10} />
+                                    <span>
+                                      {savingVideoId === item.id
+                                        ? 'جاري الحفظ...'
+                                        : 'حفظ افتراضياً للمركز'}
+                                    </span>
+                                  </button>
+                                )}
+
+                              {centerExerciseVideos[item.id] &&
+                                normalizeVideoUrl(item.prescribedVideoUrl) ===
+                                  centerExerciseVideos[item.id] && (
+                                  <span
+                                    style={{
+                                      fontSize: '0.65rem',
+                                      fontWeight: 800,
+                                      color: '#0f766e',
+                                    }}
+                                  >
+                                    ✓ محفوظ بالمركز
+                                  </span>
+                                )}
+                            </div>
+                          )}
+                        </div>
+
                         {/* Notes with Quick Precaution Chips */}
                         <div>
                           <label style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 800 }}>
@@ -2094,6 +2389,150 @@ export default function ExerciseLibraryView({
                   </div>
                 )}
 
+              {/* Shared Center Video Link Box (Doctor / Admin / Reception) */}
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1.5px solid #bfdbfe',
+                  borderRadius: '14px',
+                  padding: '16px',
+                  marginBottom: '18px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 900,
+                      fontSize: '0.88rem',
+                      color: '#1e3a8a',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <Video size={17} color="#dc2626" />
+                    <span>رابط فيديو شرح التمرين (يُرسل تلقائياً في روشتة المريض):</span>
+                  </div>
+                  <a
+                    href={buildExerciseYouTubeSearchUrl(selectedExerciseForModal)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
+                      color: '#dc2626',
+                      textDecoration: 'none',
+                      background: '#ffffff',
+                      border: '1px solid #fecaca',
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                    }}
+                  >
+                    بحث على يوتيوب 🔍
+                  </a>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input
+                    type="url"
+                    aria-label="رابط الفيديو التوضيحي"
+                    dir="ltr"
+                    placeholder="https://youtube.com/watch?v=... أو رابط الفيديو التوضيحي"
+                    value={modalVideoUrlDraft}
+                    onChange={(e) => setModalVideoUrlDraft(e.target.value)}
+                    style={{
+                      flex: 1,
+                      minWidth: '220px',
+                      padding: '9px 12px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #93c5fd',
+                      fontSize: '0.84rem',
+                      fontFamily: 'inherit',
+                      background: '#ffffff',
+                    }}
+                  />
+
+                  {normalizeVideoUrl(modalVideoUrlDraft) && (
+                    <a
+                      href={normalizeVideoUrl(modalVideoUrlDraft)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        background: '#ffffff',
+                        border: '1.5px solid #0284c7',
+                        color: '#0284c7',
+                        padding: '9px 14px',
+                        borderRadius: '10px',
+                        fontWeight: 800,
+                        fontSize: '0.8rem',
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <ExternalLink size={14} />
+                      <span>فتح الفيديو</span>
+                    </a>
+                  )}
+
+                  {selectedExercises.some((item) => item.id === selectedExerciseForModal.id) &&
+                    normalizeVideoUrl(modalVideoUrlDraft) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleUpdateExerciseParam(selectedExerciseForModal.id, 'prescribedVideoUrl', normalizeVideoUrl(modalVideoUrlDraft));
+                          setSelectedExerciseForModal(null);
+                        }}
+                        style={{ padding: '9px 14px', color: '#0f766e', background: '#fff', border: '1px solid #0f766e', borderRadius: '10px', cursor: 'pointer' }}
+                      >
+                        تطبيق على الروشتة
+                      </button>
+                    )}
+
+                  <button
+                    type="button"
+                    disabled={savingVideoId !== null || !normalizeVideoUrl(modalVideoUrlDraft)}
+                    onClick={() =>
+                      handleSaveCenterExerciseVideo(
+                        selectedExerciseForModal.id,
+                        modalVideoUrlDraft
+                      )
+                    }
+                    style={{
+                      background: '#0f766e',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: '9px 15px',
+                      borderRadius: '10px',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    <Save size={14} />
+                    <span>
+                      {savingVideoId === selectedExerciseForModal.id
+                        ? 'جاري الحفظ...'
+                        : 'حفظ للمركز'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               {/* Clinical Physiotherapy Notes & Safety Advice */}
               <div
                 style={{
@@ -2155,7 +2594,10 @@ export default function ExerciseLibraryView({
                 <button
                   type="button"
                   onClick={() => {
-                    handleToggleExercise(selectedExerciseForModal);
+                    handleToggleExercise(
+                      selectedExerciseForModal,
+                      modalVideoUrlDraft.trim() || null
+                    );
                     setSelectedExerciseForModal(null);
                   }}
                   style={{
