@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "شافي للاستقبال",
+    "slug": "shafy-physio-reception",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "dev.shafy.physio.reception",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.shafy.physio.reception",
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#643bb6",
+          "defaultChannel": "bookings"
+        }
+      ]
+    ],
+    "splash": {
+      "image": "./assets/splash-logo.png",
+      "imageWidth": 160,
+      "resizeMode": "contain",
+      "backgroundColor": "#4A2A8F"
+    }
+  }
+}

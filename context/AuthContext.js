@@ -2,8 +2,8 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import { doc, getDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
-import { useRouter } from 'next/router';
 import { DEFAULT_PACKAGES, CENTER_ROOMS, DEFAULT_DEVICES, DEFAULT_SERVICES } from '../lib/utils';
+import { clearProfileCache, readProfileCache, writeProfileCache } from '../lib/profileCache';
 
 const AuthContext = createContext({
   user: null,
@@ -26,7 +26,7 @@ const AuthContext = createContext({
 
 export const useAuth = () => useContext(AuthContext);
 
-export const AuthProvider = ({ children }) => {
+export const AuthProvider = ({ children, onLogout }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [centerDoctors, setCenterDoctors] = useState([]);
@@ -39,7 +39,6 @@ export const AuthProvider = ({ children }) => {
   const [centerFollowupPrice, setCenterFollowupPrice] = useState(200);
   const [authError, setAuthError] = useState(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
 
   const loadCenterDoctorsAndConfig = async (resolvedCenterId, adminOrDoctorUid) => {
     try {
@@ -145,6 +144,7 @@ export const AuthProvider = ({ children }) => {
             : pcSnap;
 
       if (!primarySnap.exists()) {
+        await clearProfileCache();
         await fbSignOut(auth);
         setUser(null);
         setProfile(null);
@@ -173,6 +173,7 @@ export const AuthProvider = ({ children }) => {
       ];
 
       if (!allowedRoles.includes(role) && !data.isReceptionist && !data.isAssistant) {
+        await clearProfileCache();
         await fbSignOut(auth);
         setUser(null);
         setProfile(null);
@@ -183,6 +184,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (data.status === 'suspended') {
+        await clearProfileCache();
         await fbSignOut(auth);
         setUser(null);
         setProfile(null);
@@ -250,6 +252,7 @@ export const AuthProvider = ({ children }) => {
 
       setProfile(activeProfile);
       setAuthError(null);
+      writeProfileCache(u.uid, activeProfile);
       return activeProfile;
     } catch (err) {
       console.error('Error loading reception assistant profile:', err);
@@ -258,12 +261,34 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Never leave the app on the loading screen: if Firestore does not answer in time,
+  // show an error the receptionist can act on (retry / sign in again).
+  const loadUserProfileWithTimeout = (u, ms = 25000) => {
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        setAuthError('تعذّر الاتصال بخادم شافي. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.');
+        resolve(null);
+      }, ms);
+    });
+    return Promise.race([loadUserProfile(u), timeout]).finally(() => clearTimeout(timer));
+  };
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (u) {
-        setLoading(true);
+        // Mobile opens instantly from the cached profile and refreshes it in the
+        // background; without a cache (and always on the web) it waits as before.
+        const cached = await readProfileCache(u.uid);
         setUser(u);
-        await loadUserProfile(u);
+        if (cached) {
+          setProfile(cached);
+          setLoading(false);
+          loadUserProfileWithTimeout(u);
+          return;
+        }
+        setLoading(true);
+        await loadUserProfileWithTimeout(u);
         setLoading(false);
       } else {
         setUser(null);
@@ -277,7 +302,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     setAuthError(null);
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    const loaded = await loadUserProfile(cred.user);
+    const loaded = await loadUserProfileWithTimeout(cred.user);
     if (!loaded) {
       throw new Error('ACCESS_DENIED');
     }
@@ -285,10 +310,11 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    await clearProfileCache();
     await fbSignOut(auth);
     setUser(null);
     setProfile(null);
-    router.push('/login');
+    onLogout?.();
   };
 
   const refreshCenterData = async () => {

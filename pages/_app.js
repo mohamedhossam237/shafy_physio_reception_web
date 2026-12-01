@@ -59,8 +59,9 @@ function AuthGuard({ children }) {
 }
 
 export default function App({ Component, pageProps }) {
+  const router = useRouter();
   return (
-    <AuthProvider>
+    <AuthProvider onLogout={() => router.push('/login')}>
       <Head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
         <link rel="icon" type="image/png" href="/shafy-icon.png" />

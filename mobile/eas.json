@@ -1,0 +1,10 @@
+{
+  "build": {
+    "preview": {
+      "node": "24.13.0",
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
+    },
+    "production": { "node": "24.13.0" }
+  }
+}

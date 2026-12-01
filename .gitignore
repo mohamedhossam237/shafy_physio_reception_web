@@ -25,6 +25,8 @@ yarn-error.log*
 
 # local env files
 .env*.local
+/lib/wapilotDefaults.js
+/lib/wapilotDefaults.native.js
 
 # vercel
 .vercel
@@ -35,4 +37,13 @@ next-env.d.ts
 
 # logs
 *.log
+
+# Expo mobile app
+/mobile/node_modules/
+/mobile/.expo/
+/mobile/.android-signing/
+/mobile/dist/
+/mobile/artifacts/
+/mobile/android/
+/mobile/ios/
 
