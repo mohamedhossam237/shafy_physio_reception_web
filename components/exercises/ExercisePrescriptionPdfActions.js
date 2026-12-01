@@ -1,55 +1,93 @@
 import { useEffect, useRef, useState } from 'react';
-import { normalizePhoneForWhatsApp } from '@/lib/exerciseService';
+import { getMissingPrescriptionVideo, normalizePhoneForWhatsApp } from '@/lib/exerciseService';
+import { openExercisePrescriptionPrint } from '@/lib/exercisePrescriptionPrint';
 import styles from './ExercisePrescriptionPdfActions.module.css';
 
 const fileName = 'shafy-exercise-prescription.pdf';
 const caption = 'برنامج التأهيل المنزلي';
 
-export default function ExercisePrescriptionPdfActions({ program, patientPhone, onSave }) {
+export default function ExercisePrescriptionPdfActions({ program, patientId, patientPhone, onSave }) {
   const [file, setFile] = useState(null);
   const [fileUrl, setFileUrl] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveStatus, setSaveStatus] = useState('idle');
-  const mounted = useRef(false);
+  const activeDraft = useRef(null);
 
   useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setFileUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    const draft = { url: '', saveStatus: 'idle' };
+    activeDraft.current = draft;
+    setFile(null);
+    setFileUrl('');
+    setError('');
+    setBusy(false);
+    setSaveStatus('idle');
+    return () => {
+      activeDraft.current = null;
+      if (draft.url) URL.revokeObjectURL(draft.url);
+    };
+  }, [program, patientId, patientPhone]);
 
   async function saveHistory() {
+    const draft = activeDraft.current;
+    if (!draft || draft.saveStatus === 'saving' || draft.saveStatus === 'saved') return;
+    draft.saveStatus = 'saving';
     setSaveStatus('saving');
     try {
       await onSave();
-      if (mounted.current) setSaveStatus('saved');
+      draft.saveStatus = 'saved';
     } catch {
-      if (mounted.current) setSaveStatus('failed');
+      draft.saveStatus = 'failed';
     }
+    if (activeDraft.current === draft) setSaveStatus(draft.saveStatus);
+  }
+
+  function validateProgram() {
+    if (!program.exercises.length) return false;
+    const exercise = getMissingPrescriptionVideo(program.exercises);
+    setError(exercise ? `أضف رابط فيديو صالح للتمرين «${exercise.name_ar || exercise.name}».` : '');
+    return !exercise;
   }
 
   async function prepare() {
+    const draft = activeDraft.current;
+    if (busy || !draft || !validateProgram()) return;
     setBusy(true);
-    setError('');
+    let timeout;
     try {
-      const { buildExercisePrescriptionPdf } = await import('@/lib/exercisePrescriptionPdf');
-      const blob = await buildExercisePrescriptionPdf(program);
-      if (!mounted.current) return;
-      setFile(new File([blob], fileName, { type: 'application/pdf' }));
+      const generate = import('@/lib/exercisePrescriptionPdf')
+        .then(({ buildExercisePrescriptionPdf }) => buildExercisePrescriptionPdf(program));
+      const limit = new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('PDF generation timed out')), 25000);
+      });
+      const blob = await Promise.race([generate, limit]);
+      if (activeDraft.current !== draft) return;
+      if (!blob.size) throw new Error('Empty PDF');
+      const readyFile = new File([blob], fileName, { type: 'application/pdf' });
+      draft.url = URL.createObjectURL(readyFile);
+      setFile(readyFile);
+      setFileUrl(draft.url);
       void saveHistory();
+
+      const download = document.createElement('a');
+      download.href = draft.url;
+      download.download = fileName;
+      document.body.append(download);
+      download.click();
+      download.remove();
     } catch (err) {
       console.error('Could not generate exercise prescription PDF:', err);
-      if (mounted.current) setError('تعذّر إنشاء ملف PDF. حدّث الصفحة وحاول مرة أخرى.');
+      if (activeDraft.current === draft) setError('تعذّر تجهيز التنزيل. جرّب «طباعة أو حفظ PDF».');
     } finally {
-      if (mounted.current) setBusy(false);
+      clearTimeout(timeout);
+      if (activeDraft.current === draft) setBusy(false);
     }
+  }
+
+  function print() {
+    if (!validateProgram()) return;
+    if (openExercisePrescriptionPrint(program)) void saveHistory();
+    else setError('اسمح بفتح النوافذ المنبثقة لهذا الموقع لفتح نسخة الطباعة.');
   }
 
   const fileShareSupported = Boolean(file && navigator.share && navigator.canShare?.({ files: [file] }));
@@ -69,31 +107,36 @@ export default function ExercisePrescriptionPdfActions({ program, patientPhone, 
 
   return (
     <section dir="rtl" className={styles.panel} aria-label="روشتة بصيغة PDF">
-      {!fileUrl ? (
-        <button type="button" className={styles.primary} onClick={prepare} disabled={busy}>
-          {busy ? 'جاري تجهيز PDF…' : 'تجهيز PDF'}
-        </button>
-      ) : (
-        <>
-          <div className={styles.actions}>
+      <div className={styles.actions}>
+        {fileUrl ? (
+          <>
             {fileShareSupported && <button type="button" className={styles.primary} onClick={share}>مشاركة ملف PDF</button>}
             <a className={styles.secondary} href={fileUrl} target="_blank" rel="noreferrer">عرض PDF</a>
-            <a className={styles.secondary} href={fileUrl} download={fileName}>تنزيل PDF</a>
-            <a className={styles.secondary} href={`https://api.whatsapp.com/send?${params}`} target="_blank" rel="noreferrer">فتح واتساب للإرفاق</a>
-          </div>
-          <p className={styles.hint}>
-            {fileShareSupported
-              ? 'اختَر واتساب من قائمة المشاركة، أو نزّل الملف وأرفقه في المحادثة.'
-              : 'نزّل الملف، وافتح المحادثة، وأرفقه من قائمة المرفقات في واتساب.'}
-          </p>
-          {saveStatus === 'saving' && <p role="status" className={styles.hint}>الملف جاهز. جاري حفظ الروشتة في السجل…</p>}
-          {saveStatus === 'failed' && (
-            <div>
-              <p role="alert" className={styles.error}>الملف جاهز للتنزيل والمشاركة. تعذّر حفظ الروشتة في السجل.</p>
-              <button type="button" className={styles.secondary} onClick={saveHistory}>إعادة محاولة الحفظ</button>
-            </div>
-          )}
-        </>
+            <a className={styles.primary} href={fileUrl} download={fileName}>تنزيل PDF</a>
+          </>
+        ) : (
+          <button type="button" className={styles.primary} onClick={prepare} disabled={busy || !program.exercises.length}>
+            {busy ? 'جاري تجهيز PDF…' : 'إنشاء وتنزيل روشتة PDF'}
+          </button>
+        )}
+        <button type="button" className={styles.secondary} onClick={print} disabled={!program.exercises.length}>طباعة أو حفظ PDF</button>
+        {(fileUrl || saveStatus !== 'idle') && (
+          <a className={styles.secondary} href={`https://api.whatsapp.com/send?${params}`} target="_blank" rel="noreferrer">فتح واتساب للإرفاق</a>
+        )}
+      </div>
+      {fileUrl && (
+        <p className={styles.hint}>
+          {fileShareSupported
+            ? 'اختَر واتساب من قائمة المشاركة، أو أرفق الملف من داخل المحادثة.'
+            : 'افتح محادثة المريض وأرفق ملف PDF من قائمة المرفقات.'}
+        </p>
+      )}
+      {saveStatus === 'saving' && <p role="status" className={styles.hint}>جاري حفظ الروشتة في السجل…</p>}
+      {saveStatus === 'failed' && (
+        <div>
+          <p role="alert" className={styles.error}>تعذّر حفظ الروشتة في السجل.</p>
+          <button type="button" className={styles.secondary} onClick={saveHistory}>إعادة محاولة الحفظ</button>
+        </div>
       )}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </section>

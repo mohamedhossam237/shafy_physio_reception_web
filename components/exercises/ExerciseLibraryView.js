@@ -46,6 +46,7 @@ export default function ExerciseLibraryView({
     setIsPrescriptionDrawerOpen,
     patientName,
     setPatientName,
+    patientId,
     patientPhone,
     setPatientPhone,
     diagnosis,
@@ -1587,6 +1588,7 @@ export default function ExerciseLibraryView({
             </div>
 
             {/* Bottom Action Buttons */}
+            <ExercisePrescriptionPdfActions program={program} patientId={patientId} patientPhone={patientPhone} onSave={handleSavePdf} />
             <div
               style={{
                 borderTop: '1px solid #f1f5f9',
@@ -1619,7 +1621,7 @@ export default function ExerciseLibraryView({
                 }}
               >
                 <MessageCircle size={18} />
-                <span>إرسال الروشتة للمريض عبر واتساب 📲</span>
+                <span>إرسال الروشتة كنص عبر واتساب</span>
               </button>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
@@ -2340,8 +2342,6 @@ export default function ExerciseLibraryView({
                 </div>
               </div>
             </div>
-
-            <ExercisePrescriptionPdfActions program={program} patientPhone={patientPhone} onSave={handleSavePdf} />
 
             {/* Modal Footer Controls */}
             <div
