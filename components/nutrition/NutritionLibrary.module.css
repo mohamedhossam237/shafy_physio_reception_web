@@ -591,9 +591,56 @@
 .cardActions {
   margin-top: auto;
   display: grid;
-  grid-template-columns: 1fr auto;
   gap: 7px;
-  padding-top: 4px;
+  padding-top: 6px;
+}
+
+.quickMealGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.quickMealBtn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 8px;
+  padding: 5px 2px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: inherit;
+  transition: all 0.14s ease;
+}
+
+.quickMealBtn:hover {
+  border-color: #0d9488;
+  color: #0f766e;
+  background: #f0fdfa;
+}
+
+.quickMealBtnActive {
+  background: #0f766e;
+  color: #ffffff;
+  border-color: #0f766e;
+}
+
+.activeMealBar {
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .addFoodBtn {

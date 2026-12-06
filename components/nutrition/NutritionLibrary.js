@@ -136,7 +136,10 @@ export default function NutritionLibrary({
   const [editingCustomFood, setEditingCustomFood] = useState(null);
   const [savingCustomFood, setSavingCustomFood] = useState(false);
   const [saveProtocolModalOpen, setSaveProtocolModalOpen] = useState(false);
+  const [editingCustomProtocol, setEditingCustomProtocol] = useState(null);
+  const [protocolInitialDraft, setProtocolInitialDraft] = useState(null);
   const [savingCustomProtocol, setSavingCustomProtocol] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(24);
 
   useEffect(() => {
     const unsubFoods = subscribeCenterCustomFoods(centerId, setCenterCustomFoods);
@@ -338,29 +341,38 @@ export default function NutritionLibrary({
     }
   }
 
-  // Admin-only: Save current prescription as reusable Center Protocol
-  async function handleSaveCustomProtocol({ title, subtitle, badge }) {
+  // Toggle food in a specific meal slot (1-click add/remove for Breakfast, Lunch, Dinner, or Snack)
+  function handleToggleFoodInMeal(food, targetMealId) {
+    const exists = (meals[targetMealId] || []).some((item) => item.food.id === food.id);
+    const mealLabel = MEAL_SLOTS.find((m) => m.id === targetMealId)?.label || 'الوجبة';
+    if (exists) {
+      handleRemoveItem(targetMealId, food.id);
+      showToast(`تم حذف "${food.name}" من ${mealLabel}`);
+    } else {
+      handleAddFood(food, targetMealId);
+      setActiveMeal(targetMealId);
+    }
+  }
+
+  // Admin-only: Create / Edit Custom Center Protocol
+  async function handleSaveCustomProtocol(protocolPayload, docId = null) {
     setSavingCustomProtocol(true);
     try {
       await saveCenterCustomProtocol({
         centerId,
         userUid: currentDoctorUid,
         userName: currentDoctorName,
-        protocol: {
-          title,
-          subtitle,
-          badge,
-          goalId: clinicalGoal,
-          targetCalories,
-          targetProtein,
-          waterTargetLiters,
-          generalNotes,
-          supplementsNotes,
-          meals,
-        },
+        docId,
+        protocol: protocolPayload,
       });
       setSaveProtocolModalOpen(false);
-      showToast(`تم حفظ "${title}" كبروتوكول خاص بالمركز ⭐`);
+      setEditingCustomProtocol(null);
+      setProtocolInitialDraft(null);
+      showToast(
+        docId
+          ? `تم تحديث البروتوكول "${protocolPayload.title}" بنجاح ✓`
+          : `تم حفظ "${protocolPayload.title}" كبروتوكول خاص بالمركز ⭐`
+      );
     } finally {
       setSavingCustomProtocol(false);
     }
@@ -536,29 +548,39 @@ export default function NutritionLibrary({
           )}
 
           <div className={styles.cardActions}>
-            <button
-              type="button"
-              className={`${styles.addFoodBtn} ${inActiveMeal ? styles.addFoodBtnAdded : ''}`}
-              onClick={() => handleAddFood(food)}
-              disabled={inActiveMeal}
-            >
-              {inActiveMeal ? (
-                <>
-                  <Check size={15} /> مضاف لـ {activeMealMeta.label}
-                </>
-              ) : (
-                <>
-                  <Plus size={15} /> أضف لـ {activeMealMeta.label}
-                </>
-              )}
-            </button>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>
+              أضف مباشرة إلى الوجبة:
+            </div>
+            <div className={styles.quickMealGrid}>
+              {[
+                { id: 'breakfast', short: 'إفطار', emoji: '🌅' },
+                { id: 'lunch', short: 'غداء', emoji: '☀️' },
+                { id: 'dinner', short: 'عشاء', emoji: '🌙' },
+                { id: 'snack', short: 'سناك', emoji: '⚡' },
+              ].map((slot) => {
+                const inSlot = (meals[slot.id] || []).some((entry) => entry.food.id === food.id);
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    className={`${styles.quickMealBtn} ${inSlot ? styles.quickMealBtnActive : ''}`}
+                    onClick={() => handleToggleFoodInMeal(food, slot.id)}
+                    title={inSlot ? `حذف من ${slot.short}` : `إضافة إلى ${slot.short}`}
+                  >
+                    {inSlot ? <Check size={11} /> : <span>{slot.emoji}</span>}
+                    <span>{slot.short}</span>
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               className={styles.detailsBtn}
+              style={{ width: '100%', justifyContent: 'center' }}
               onClick={() => openFoodDetails(food)}
               title="عرض المكونات والتفاصيل العلاجية"
             >
-              <Info size={15} /> التفاصيل
+              <Info size={14} /> عرض المكونات وطريقة التحضير
             </button>
           </div>
           {canManageCenterItems && food.isCenterCustom && (
@@ -667,9 +689,25 @@ export default function NutritionLibrary({
                 <Sparkles size={17} color="#0d9488" />
                 بروتوكولات التغذية العلاجية الجاهزة (تطبيق بضغطة واحدة)
               </h2>
-              <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>
-                تملأ الوجبات والأهداف والتوصيات ويمكنك تعديلها بحرية
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 700 }}>
+                  تملأ الإفطار والغداء والعشاء والسناك والأهداف تلقائياً
+                </span>
+                {canManageCenterItems && (
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    style={{ padding: '7px 12px', fontSize: '0.78rem', background: '#d97706' }}
+                    onClick={() => {
+                      setEditingCustomProtocol(null);
+                      setProtocolInitialDraft(null);
+                      setSaveProtocolModalOpen(true);
+                    }}
+                  >
+                    <Plus size={15} /> إضافة بروتوكول جديد للمركز
+                  </button>
+                )}
+              </div>
             </div>
             <div className={styles.protocolsGrid}>
               {allProtocols.map((proto) => (
@@ -679,14 +717,28 @@ export default function NutritionLibrary({
                       {proto.badge} · {proto.targetCalories} سعرة
                     </span>
                     {canManageCenterItems && proto.isCenterCustom && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCustomProtocol(proto)}
-                        style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '2px' }}
-                        title="حذف بروتوكول المركز"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCustomProtocol(proto);
+                            setProtocolInitialDraft(null);
+                            setSaveProtocolModalOpen(true);
+                          }}
+                          style={{ border: 'none', background: 'transparent', color: '#0f766e', cursor: 'pointer', padding: '2px' }}
+                          title="تعديل بروتوكول المركز"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomProtocol(proto)}
+                          style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '2px' }}
+                          title="حذف بروتوكول المركز"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     )}
                   </div>
                   <div className={styles.protocolName}>{proto.title}</div>
@@ -903,6 +955,34 @@ export default function NutritionLibrary({
             </div>
           </section>
 
+          {/* Quick Active Meal Switcher Bar (Breakfast / Lunch / Dinner / Snack) */}
+          <div className={styles.activeMealBar}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0f766e' }}>
+              🍽️ توزيع وجبات الروشتة ({matches.length} صنف متاح):
+            </span>
+            <div className={styles.chipRow}>
+              {MEAL_SLOTS.map((slot) => {
+                const count = (meals[slot.id] || []).length;
+                const active = activeMeal === slot.id;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    className={`${styles.chip} ${active ? styles.chipActive : ''}`}
+                    onClick={() => {
+                      setActiveMeal(slot.id);
+                      setIsDrawerOpen(true);
+                    }}
+                  >
+                    <span>{slot.emoji}</span>
+                    <span>{slot.label}</span>
+                    <span style={{ fontWeight: 900 }}>({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Food Cards Grid */}
           {matches.length === 0 ? (
             <div className={styles.toolbar} style={{ textAlign: 'center', padding: '32px' }}>
@@ -924,7 +1004,21 @@ export default function NutritionLibrary({
               </div>
             </div>
           ) : (
-            <div className={styles.cardsGrid}>{matches.map(renderFoodCard)}</div>
+            <>
+              <div className={styles.cardsGrid}>{matches.slice(0, visibleCount).map(renderFoodCard)}</div>
+              {matches.length > visibleCount && (
+                <div style={{ textAlign: 'center', marginTop: '18px' }}>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    style={{ padding: '10px 24px', fontSize: '0.88rem' }}
+                    onClick={() => setVisibleCount((prev) => prev + 24)}
+                  >
+                    عرض المزيد من الأغذية والوجبات ({matches.length - visibleCount} متبقي)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -1265,7 +1359,19 @@ export default function NutritionLibrary({
                   type="button"
                   className={styles.secondaryBtn}
                   style={{ borderColor: '#d97706', color: '#b45309', background: '#fffbeb' }}
-                  onClick={() => setSaveProtocolModalOpen(true)}
+                  onClick={() => {
+                    setEditingCustomProtocol(null);
+                    setProtocolInitialDraft({
+                      goalId: clinicalGoal,
+                      targetCalories,
+                      targetProtein,
+                      waterTargetLiters,
+                      supplementsNotes,
+                      generalNotes,
+                      meals,
+                    });
+                    setSaveProtocolModalOpen(true);
+                  }}
                 >
                   <BookmarkPlus size={16} /> حفظ هذه الروشتة كبروتوكول للمركز ⭐
                 </button>
@@ -1457,11 +1563,19 @@ export default function NutritionLibrary({
         />
       )}
 
-      {/* Admin-Only: Save Current Prescription as Center Protocol Modal */}
+      {/* Admin-Only: Create / Edit Center Protocol Modal */}
       {canManageCenterItems && saveProtocolModalOpen && (
         <SaveProtocolModal
+          editingProtocol={editingCustomProtocol}
+          initialDraft={protocolInitialDraft}
+          allFoodsById={allFoodsById}
+          extraFoods={centerCustomFoods}
           saving={savingCustomProtocol}
-          onClose={() => setSaveProtocolModalOpen(false)}
+          onClose={() => {
+            setSaveProtocolModalOpen(false);
+            setEditingCustomProtocol(null);
+            setProtocolInitialDraft(null);
+          }}
           onSubmit={handleSaveCustomProtocol}
         />
       )}
