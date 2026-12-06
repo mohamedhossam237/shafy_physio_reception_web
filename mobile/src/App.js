@@ -4,10 +4,12 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { useLogin } from '../../lib/reception/useLogin';
 import { notify } from '../../lib/receptionPlatform';
+import { useCenterNutrition } from '../../lib/useCenterNutrition';
 import { Dashboard, Schedule, Notifications } from './appointments';
 import { Booking, Patients, PatientRegistration } from './patients';
 import { DailyReport, Treasury, Team } from './operations';
 import { Exercises } from './exercises';
+import { Nutrition } from './nutrition';
 import { useBookingAlerts } from './notifications';
 import { Splash } from './splash';import {
   Action, Avatar, Card, Copy, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, SectionTitle, Sheet, Tile, palette,
@@ -22,12 +24,19 @@ const sections = [
   { path: '/patients/new', label: 'تسجيل مريض', icon: 'person-add-outline', Screen: PatientRegistration, hint: 'ملف علاجي جديد' },
   { path: '/notifications', label: 'الحجوزات المعلقة', icon: 'notifications-outline', Screen: Notifications, hint: 'تأكيد وإشعار واتساب' },
   { path: '/exercises', label: 'مكتبة التمارين', icon: 'fitness-outline', Screen: Exercises, hint: 'برنامج منزلي' },
+  { path: '/nutrition', label: 'التغذية وإدارة الوزن', icon: 'nutrition-outline', Screen: Nutrition, hint: 'مكتبة الأغذية وحساب الحصص' },
   { path: '/daily-setup', label: 'التقرير اليومي', icon: 'clipboard-outline', Screen: DailyReport, hint: 'ملخص وطباعة' },
   { path: '/doctors', label: 'الفريق والموارد', icon: 'medkit-outline', Screen: Team, hint: 'الحضور والغرف' },
   { path: '/treasury', label: 'الخزينة', icon: 'wallet-outline', Screen: Treasury, hint: 'الحركات المالية' },
 ];
 const byPath = Object.fromEntries(sections.map(section => [section.path, section]));
 const tabs = [byPath['/'], byPath['/appointments'], { path: '/appointments/new', fab: true }, byPath['/patients'], { label: 'المزيد', icon: 'grid-outline', activeIcon: 'grid', more: true }];
+const managementPaths = ['/exercises', '/nutrition', '/daily-setup', '/doctors', '/treasury'];
+const nutritionMessages = {
+  loading: 'جاري التحقق من خدمات المركز…',
+  unavailable: 'تعذّر التحقق من تفعيل الخدمة. تحقق من اتصالك بالإنترنت.',
+  disabled: 'خدمة التغذية وإدارة الوزن غير مفعّلة لهذا المركز.',
+};
 const logo = require('../assets/icon.png');
 
 const loginFeatures = [
@@ -112,6 +121,7 @@ function timeAgo(at) {
 
 function Reception() {
   const { user, profile, centerId, centerName, centerDoctors, loading, logout } = useAuth();
+  const nutritionAccess = useCenterNutrition(profile && !loading ? user?.uid : null, centerId);
   const [stack, setStack] = useState([homeRoute]);
   const [menu, setMenu] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -186,7 +196,9 @@ function Reception() {
         />
       </Row>
       <View style={styles.content}>
-        <Screen key={`${route.path}:${stack.length}`} router={router} />
+        {route.path === '/nutrition' && nutritionAccess !== 'enabled'
+          ? <Page><Empty>{nutritionMessages[nutritionAccess]}</Empty></Page>
+          : <Screen key={`${route.path}:${stack.length}:${route.path === '/nutrition' ? centerId : ''}`} router={router} />}
       </View>
       <View style={styles.tabs} accessibilityLabel="أقسام شافي">
         {tabs.map(tab => {
@@ -240,7 +252,7 @@ function Reception() {
             </Row>
             <SectionTitle>الإدارة والمتابعة</SectionTitle>
             <Row style={styles.tiles}>
-              {['/exercises', '/daily-setup', '/doctors', '/treasury'].map(path => (
+              {managementPaths.filter(path => path !== '/nutrition' || nutritionAccess === 'enabled').map(path => (
                 <Tile key={path} icon={byPath[path].icon} label={byPath[path].label} hint={byPath[path].hint} onPress={() => openSection(path)} />
               ))}
             </Row>

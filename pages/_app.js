@@ -1,3 +1,4 @@
+import { CenterNutritionProvider } from '@/lib/centerNutrition';
 import '@/styles/globals.css';
 import Head from 'next/head';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -67,7 +68,9 @@ export default function App({ Component, pageProps }) {
         <link rel="icon" type="image/png" href="/shafy-icon.png" />
       </Head>
       <AuthGuard>
-        <Component {...pageProps} />
+        <CenterNutritionProvider>
+          <Component {...pageProps} />
+        </CenterNutritionProvider>
       </AuthGuard>
     </AuthProvider>
   );

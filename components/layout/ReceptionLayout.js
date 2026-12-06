@@ -1,9 +1,11 @@
+import { useNutritionAccess } from '@/lib/centerNutrition';
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/context/AuthContext';
 import {
+  Activity,
   LayoutDashboard,
   CalendarPlus,
   CalendarDays,
@@ -30,6 +32,7 @@ const MENU_ITEMS = [
   { label: 'سجل المرضى والباقات', path: '/patients', icon: Users },
   { label: 'تسجيل مريض جديد', path: '/patients/new', icon: UserPlus },
   { label: 'مكتبة التمارين والتأهيل المنزلي', path: '/exercises', icon: Dumbbell },
+  { label: 'التغذية وإدارة الوزن', path: '/nutrition', icon: Activity },
   { label: 'ضبط جودة الفريق والتقرير اليومي', path: '/daily-setup', icon: ShieldCheck },
   { label: 'الأخصائيون والغرف والأجهزة', path: '/doctors', icon: Stethoscope },
   { label: 'الخزينة والمالية (صادر ووارد)', path: '/treasury', icon: Wallet },
@@ -38,6 +41,7 @@ const MENU_ITEMS = [
 
 export default function ReceptionLayout({ children, title, subtitle }) {
   const router = useRouter();
+  const nutritionEnabled = useNutritionAccess() === 'enabled';
   const { user, profile, centerName, centerLogo, centerDoctors, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -176,7 +180,7 @@ export default function ReceptionLayout({ children, title, subtitle }) {
             مهام الاستقبال والحجوزات
           </div>
 
-          {MENU_ITEMS.map((item) => {
+          {MENU_ITEMS.filter(item => item.path !== '/nutrition' || nutritionEnabled).map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
             return (

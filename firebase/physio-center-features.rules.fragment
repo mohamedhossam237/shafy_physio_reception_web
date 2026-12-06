@@ -1,0 +1,15 @@
+// Merge this match into the project's existing match /databases/{database}/documents.
+// Review overlapping wildcard allows because Firestore permits a request if any matching rule allows it.
+match /physio_center_features/{centerId} {
+  function canManageNutrition() {
+    return request.auth != null
+      && request.auth.token.email_verified == true
+      && request.auth.token.email == 'mohamedabdelmoety3@gmail.com';
+  }
+
+  allow get: if request.auth != null;
+  allow create, update: if canManageNutrition()
+    && exists(/databases/$(database)/documents/physio_centers/$(centerId))
+    && request.resource.data.keys().hasOnly(['nutritionEnabled'])
+    && request.resource.data.nutritionEnabled is bool;
+}
