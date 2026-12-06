@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Apple,
   Barcode,
+  BookmarkPlus,
   Calculator,
   Check,
   Copy,
@@ -10,6 +11,7 @@ import {
   Flame,
   Info,
   MessageCircle,
+  Pencil,
   Plus,
   Send,
   ShieldAlert,
@@ -39,7 +41,16 @@ import {
   sendOrOpenNutritionProgramWhatsApp,
 } from '@/lib/nutritionPrescription';
 import { normalizeEgyptianPhone } from '@/lib/exerciseService';
+import {
+  deleteCenterCustomFood,
+  deleteCenterCustomProtocol,
+  saveCenterCustomFood,
+  saveCenterCustomProtocol,
+  subscribeCenterCustomFoods,
+  subscribeCenterCustomProtocols,
+} from '@/lib/centerCustomNutrition';
 import NutritionPrescriptionPdfActions from './NutritionPrescriptionPdfActions';
+import { CustomFoodModal, SaveProtocolModal } from './CenterNutritionModals';
 import styles from './NutritionLibrary.module.css';
 
 const fmt = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 1 });
@@ -60,6 +71,7 @@ export default function NutritionLibrary({
   currentDoctorUid = '',
   centerName = '',
   centerId = '',
+  canManageCenterItems = false,
   onClose = null,
 }) {
   // Search & Filters
@@ -117,14 +129,50 @@ export default function NutritionLibrary({
   const [savingPrescription, setSavingPrescription] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
+  // Center Custom Foods & Protocols (Synced from Firestore; Admin-only create/edit/delete)
+  const [centerCustomFoods, setCenterCustomFoods] = useState([]);
+  const [centerCustomProtocols, setCenterCustomProtocols] = useState([]);
+  const [customFoodModalOpen, setCustomFoodModalOpen] = useState(false);
+  const [editingCustomFood, setEditingCustomFood] = useState(null);
+  const [savingCustomFood, setSavingCustomFood] = useState(false);
+  const [saveProtocolModalOpen, setSaveProtocolModalOpen] = useState(false);
+  const [savingCustomProtocol, setSavingCustomProtocol] = useState(false);
+
+  useEffect(() => {
+    const unsubFoods = subscribeCenterCustomFoods(centerId, setCenterCustomFoods);
+    const unsubProtocols = subscribeCenterCustomProtocols(centerId, setCenterCustomProtocols);
+    return () => {
+      unsubFoods();
+      unsubProtocols();
+    };
+  }, [centerId]);
+
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3400);
   };
 
+  const allFoodsById = useMemo(
+    () => ({
+      ...foodsById,
+      ...Object.fromEntries(centerCustomFoods.map((f) => [f.id, f])),
+    }),
+    [centerCustomFoods]
+  );
+
+  const allProtocols = useMemo(
+    () => [...centerCustomProtocols, ...NUTRITION_PROTOCOLS],
+    [centerCustomProtocols]
+  );
+
   const matches = useMemo(
-    () => searchFoods(query, { category: selectedCategory, clinicalTag: selectedClinicalTag }),
-    [query, selectedCategory, selectedClinicalTag]
+    () =>
+      searchFoods(query, {
+        category: selectedCategory,
+        clinicalTag: selectedClinicalTag,
+        extraFoods: centerCustomFoods,
+      }),
+    [query, selectedCategory, selectedClinicalTag, centerCustomFoods]
   );
 
   const summary = useMemo(() => computeProgramNutritionSummary(meals), [meals]);
@@ -237,26 +285,96 @@ export default function NutritionLibrary({
     }));
   }
 
-  // Apply 1-Click Clinical Protocol
+  // Apply 1-Click Clinical Protocol (supports both built-in and center custom protocols)
   function handleApplyProtocol(protocol) {
     const nextMeals = { breakfast: [], lunch: [], dinner: [], snack: [] };
     for (const slot of MEAL_SLOTS) {
-      const protoItems = protocol.meals[slot.id] || [];
+      const protoItems = protocol.meals?.[slot.id] || [];
       nextMeals[slot.id] = protoItems
-        .map(({ foodId, amount, note }) => {
-          const food = foodsById[foodId];
+        .map(({ foodId, amount, note, foodSnapshot }) => {
+          const food = allFoodsById[foodId] || foodSnapshot;
           return food ? { food, amount: String(amount), note: note || '' } : null;
         })
         .filter(Boolean);
     }
     setMeals(nextMeals);
-    setClinicalGoal(protocol.goalId);
-    setTargetCalories(String(protocol.targetCalories));
-    setTargetProtein(String(protocol.targetProtein));
-    setWaterTargetLiters(String(protocol.waterTargetLiters));
-    setGeneralNotes(protocol.generalNotes);
+    setClinicalGoal(protocol.goalId || 'balanced');
+    setTargetCalories(String(protocol.targetCalories || 1800));
+    setTargetProtein(String(protocol.targetProtein || 110));
+    setWaterTargetLiters(String(protocol.waterTargetLiters || 2.5));
+    setGeneralNotes(protocol.generalNotes || '');
+    if (protocol.supplementsNotes) setSupplementsNotes(protocol.supplementsNotes);
     setIsDrawerOpen(true);
     showToast(`تم تطبيق "${protocol.title}" على الروشتة بنجاح 🎯`);
+  }
+
+  // Admin-only: Create / Edit / Delete Custom Center Food
+  async function handleSaveCustomFood(formPayload, docId) {
+    setSavingCustomFood(true);
+    try {
+      await saveCenterCustomFood({
+        centerId,
+        userUid: currentDoctorUid,
+        userName: currentDoctorName,
+        docId,
+        payload: formPayload,
+      });
+      setCustomFoodModalOpen(false);
+      setEditingCustomFood(null);
+      showToast(docId ? 'تم تحديث الصنف الخاص بالمركز ✓' : 'تمت إضافة الوجبة لمكتبة المركز بنجاح ⭐');
+    } finally {
+      setSavingCustomFood(false);
+    }
+  }
+
+  async function handleDeleteCustomFood(food) {
+    if (!food?.docId) return;
+    if (!window.confirm(`هل تريد حذف "${food.name}" من مكتبة المركز؟`)) return;
+    try {
+      await deleteCenterCustomFood(food.docId);
+      showToast(`تم حذف "${food.name}" من مكتبة المركز`);
+    } catch {
+      alert('تعذّر حذف الصنف. حاول مرة أخرى.');
+    }
+  }
+
+  // Admin-only: Save current prescription as reusable Center Protocol
+  async function handleSaveCustomProtocol({ title, subtitle, badge }) {
+    setSavingCustomProtocol(true);
+    try {
+      await saveCenterCustomProtocol({
+        centerId,
+        userUid: currentDoctorUid,
+        userName: currentDoctorName,
+        protocol: {
+          title,
+          subtitle,
+          badge,
+          goalId: clinicalGoal,
+          targetCalories,
+          targetProtein,
+          waterTargetLiters,
+          generalNotes,
+          supplementsNotes,
+          meals,
+        },
+      });
+      setSaveProtocolModalOpen(false);
+      showToast(`تم حفظ "${title}" كبروتوكول خاص بالمركز ⭐`);
+    } finally {
+      setSavingCustomProtocol(false);
+    }
+  }
+
+  async function handleDeleteCustomProtocol(proto) {
+    if (!proto?.docId) return;
+    if (!window.confirm(`هل تريد حذف البروتوكول "${proto.title}" من بروتوكولات المركز؟`)) return;
+    try {
+      await deleteCenterCustomProtocol(proto.docId);
+      showToast(`تم حذف البروتوكول "${proto.title}"`);
+    } catch {
+      alert('تعذّر حذف البروتوكول. حاول مرة أخرى.');
+    }
   }
 
   function handleSelectPatientDropdown(pId) {
@@ -373,7 +491,7 @@ export default function NutritionLibrary({
             <div className={styles.cardImgFallback}>{cat.emoji}</div>
           )}
           <span className={styles.cardCatBadge}>
-            {cat.emoji} {cat.label}
+            {food.isCenterCustom ? '⭐ خاص بالمركز' : `${cat.emoji} ${cat.label}`}
           </span>
           {food.values?.energy != null && (
             <span className={styles.cardKcalBadge}>{fmt.format(food.values.energy)} سعرة / 100جم</span>
@@ -443,6 +561,30 @@ export default function NutritionLibrary({
               <Info size={15} /> التفاصيل
             </button>
           </div>
+          {canManageCenterItems && food.isCenterCustom && (
+            <div style={{ display: 'flex', gap: '6px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
+              <button
+                type="button"
+                className={styles.detailsBtn}
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => {
+                  setEditingCustomFood(food);
+                  setCustomFoodModalOpen(true);
+                }}
+              >
+                <Pencil size={13} /> تعديل
+              </button>
+              <button
+                type="button"
+                className={styles.detailsBtn}
+                style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
+                onClick={() => handleDeleteCustomFood(food)}
+                title="حذف من مكتبة المركز"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
         </div>
       </article>
     );
@@ -467,9 +609,11 @@ export default function NutritionLibrary({
             <div>
               <h1>مكتبة التغذية العلاجية والتأهيل الغذائي 🥗</h1>
               <div className={styles.bannerBadges}>
-                <span className={styles.badge}>{foods.length}+ غذاء علاجي بالصور</span>
+                <span className={styles.badge}>
+                  {foods.length + centerCustomFoods.length}+ وجبة وغذاء علاجي بالصور
+                </span>
                 <span className={`${styles.badge} ${styles.badgeHighlight}`}>
-                  <Sparkles size={12} /> {NUTRITION_PROTOCOLS.length} بروتوكولات تأهيلية جاهزة
+                  <Sparkles size={12} /> {allProtocols.length} بروتوكولات تأهيلية جاهزة
                 </span>
                 <span className={styles.badge}>روشتة PDF وواتساب فورية 📄</span>
               </div>
@@ -482,6 +626,20 @@ export default function NutritionLibrary({
         </div>
 
         <div className={styles.bannerActions}>
+          {canManageCenterItems && (
+            <button
+              type="button"
+              className={styles.drawerToggleBtn}
+              style={{ background: '#fef3c7', color: '#92400e' }}
+              onClick={() => {
+                setEditingCustomFood(null);
+                setCustomFoodModalOpen(true);
+              }}
+            >
+              <Plus size={17} />
+              <span>إضافة وجبة / غذاء للمركز</span>
+            </button>
+          )}
           <button
             type="button"
             className={styles.drawerToggleBtn}
@@ -514,11 +672,23 @@ export default function NutritionLibrary({
               </span>
             </div>
             <div className={styles.protocolsGrid}>
-              {NUTRITION_PROTOCOLS.map((proto) => (
+              {allProtocols.map((proto) => (
                 <div key={proto.id} className={styles.protocolItem}>
-                  <span className={styles.protocolBadge} style={{ background: proto.color }}>
-                    {proto.badge} · {proto.targetCalories} سعرة
-                  </span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                    <span className={styles.protocolBadge} style={{ background: proto.color }}>
+                      {proto.badge} · {proto.targetCalories} سعرة
+                    </span>
+                    {canManageCenterItems && proto.isCenterCustom && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCustomProtocol(proto)}
+                        style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '2px' }}
+                        title="حذف بروتوكول المركز"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                   <div className={styles.protocolName}>{proto.title}</div>
                   <div className={styles.protocolSub}>{proto.subtitle}</div>
                   <button
@@ -1089,6 +1259,17 @@ export default function NutritionLibrary({
                 patientPhone={patientPhone}
                 onSave={handleSavePdf}
               />
+
+              {canManageCenterItems && summary.totalItems > 0 && (
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  style={{ borderColor: '#d97706', color: '#b45309', background: '#fffbeb' }}
+                  onClick={() => setSaveProtocolModalOpen(true)}
+                >
+                  <BookmarkPlus size={16} /> حفظ هذه الروشتة كبروتوكول للمركز ⭐
+                </button>
+              )}
             </div>
           </aside>
         )}
@@ -1262,6 +1443,27 @@ export default function NutritionLibrary({
             </div>
           </div>
         </div>
+      )}
+      {/* Admin-Only: Add / Edit Custom Center Food Modal */}
+      {canManageCenterItems && customFoodModalOpen && (
+        <CustomFoodModal
+          editingFood={editingCustomFood}
+          saving={savingCustomFood}
+          onClose={() => {
+            setCustomFoodModalOpen(false);
+            setEditingCustomFood(null);
+          }}
+          onSubmit={handleSaveCustomFood}
+        />
+      )}
+
+      {/* Admin-Only: Save Current Prescription as Center Protocol Modal */}
+      {canManageCenterItems && saveProtocolModalOpen && (
+        <SaveProtocolModal
+          saving={savingCustomProtocol}
+          onClose={() => setSaveProtocolModalOpen(false)}
+          onSubmit={handleSaveCustomProtocol}
+        />
       )}
     </div>
   );
