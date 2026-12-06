@@ -1409,8 +1409,24 @@ export default function NutritionLibrary({
             <div className={styles.modalBody}>
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.28rem', fontWeight: 900 }}>{modalFood.name}</h2>
-                <div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 700, marginTop: '3px' }}>
-                  {modalFood.nameEn} · {modalFood.servingDesc}
+                <div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 700, marginTop: '3px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span>{modalFood.nameEn} · {modalFood.servingDesc}</span>
+                  {modalFood.source && (
+                    modalFood.sourceUrl ? (
+                      <a
+                        href={modalFood.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ color: '#0f766e', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'underline' }}
+                      >
+                        المصدر الموثوق: {modalFood.source} ↗
+                      </a>
+                    ) : (
+                      <span style={{ color: '#0f766e', fontSize: '0.76rem', fontWeight: 800 }}>
+                        المصدر: {modalFood.source}
+                      </span>
+                    )
+                  )}
                 </div>
               </div>
 
