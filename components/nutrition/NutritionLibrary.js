@@ -140,6 +140,8 @@ export default function NutritionLibrary({
   const [protocolInitialDraft, setProtocolInitialDraft] = useState(null);
   const [savingCustomProtocol, setSavingCustomProtocol] = useState(false);
   const [visibleCount, setVisibleCount] = useState(24);
+  const [aiNotes, setAiNotes] = useState('');
+  const [generatingAiPlan, setGeneratingAiPlan] = useState(false);
 
   useEffect(() => {
     const unsubFoods = subscribeCenterCustomFoods(centerId, setCenterCustomFoods);
@@ -386,6 +388,52 @@ export default function NutritionLibrary({
       showToast(`تم حذف البروتوكول "${proto.title}"`);
     } catch {
       alert('تعذّر حذف البروتوكول. حاول مرة أخرى.');
+    }
+  }
+
+  async function handleGenerateAiPlan() {
+    if (generatingAiPlan) return;
+    setGeneratingAiPlan(true);
+    try {
+      const response = await fetch('/api/nutrition/ai-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientName,
+          diagnosis,
+          clinicalGoal,
+          targetCalories,
+          targetProtein,
+          waterTargetLiters,
+          notes: aiNotes,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'تعذّر توليد الخطة الذكية.');
+      }
+      const nextMeals = { breakfast: [], lunch: [], dinner: [], snack: [] };
+      for (const slot of MEAL_SLOTS) {
+        const list = Array.isArray(data.meals?.[slot.id]) ? data.meals[slot.id] : [];
+        nextMeals[slot.id] = list
+          .map(({ foodId, amount, note }) => {
+            const resolved = allFoodsById[foodId];
+            return resolved ? { food: resolved, amount: String(amount || resolved.defaultAmount || 100), note: note || '' } : null;
+          })
+          .filter(Boolean);
+      }
+      setMeals(nextMeals);
+      if (data.targetCalories) setTargetCalories(String(data.targetCalories));
+      if (data.targetProtein) setTargetProtein(String(data.targetProtein));
+      if (data.waterTargetLiters) setWaterTargetLiters(String(data.waterTargetLiters));
+      if (data.supplementsNotes) setSupplementsNotes(data.supplementsNotes);
+      if (data.generalNotes) setGeneralNotes(data.generalNotes);
+      setIsDrawerOpen(true);
+      showToast('تم إنشاء خطة تغذية علاجية ذكية عبر Fanar AI ✨');
+    } catch (err) {
+      alert(err?.message || 'تعذّر الاتصال بمحرك Fanar AI حالياً.');
+    } finally {
+      setGeneratingAiPlan(false);
     }
   }
 
@@ -1123,6 +1171,23 @@ export default function NutritionLibrary({
                   />
                 </label>
               </div>
+              <input
+                type="text"
+                className={styles.fieldInput}
+                placeholder="ملاحظة للذكاء الاصطناعي (مثال: سكري، لا يحب السمك، حساسية ألبان)"
+                value={aiNotes}
+                onChange={(e) => setAiNotes(e.target.value)}
+              />
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                style={{ background: 'linear-gradient(135deg, #0f766e 0%, #2563eb 100%)' }}
+                onClick={handleGenerateAiPlan}
+                disabled={generatingAiPlan}
+              >
+                <Sparkles size={15} />
+                {generatingAiPlan ? 'جاري تصميم الخطة عبر Fanar AI…' : 'اقتراح خطة وجبات ذكية (Fanar AI)'}
+              </button>
             </div>
 
             {/* Daily Totals Dashboard */}
