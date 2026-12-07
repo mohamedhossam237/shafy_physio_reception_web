@@ -322,3 +322,17 @@ body {
     max-width: 100% !important;
   }
 }
+
+
+/* Dark Mode Theme Support */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  filter: invert(0.92) hue-rotate(180deg);
+  background: #0b1120;
+}
+html[data-theme="dark"] img,
+html[data-theme="dark"] video,
+html[data-theme="dark"] canvas,
+html[data-theme="dark"] .no-dark-invert {
+  filter: invert(1) hue-rotate(180deg);
+}

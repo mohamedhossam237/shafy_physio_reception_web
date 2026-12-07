@@ -23,6 +23,9 @@ import {
   Clock,
   Building2,
   Dumbbell,
+  Search,
+  Moon,
+  Sun,
 } from 'lucide-react';
 
 const MENU_ITEMS = [
@@ -43,6 +46,23 @@ export default function ReceptionLayout({ children, title, subtitle }) {
   const router = useRouter();
   const nutritionEnabled = useNutritionAccess() === 'enabled';
   const { user, profile, centerName, centerLogo, centerDoctors, logout } = useAuth();
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem('shafy_reception_theme') === 'dark';
+    if (saved) Promise.resolve().then(() => setDarkMode(true));
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+    try {
+      window.localStorage.setItem('shafy_reception_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -280,6 +300,54 @@ export default function ReceptionLayout({ children, title, subtitle }) {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* Dark Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              title={darkMode ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '36px',
+                height: '36px',
+                borderRadius: '11px',
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                color: darkMode ? '#f59e0b' : '#475569',
+                cursor: 'pointer',
+              }}
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
+            {/* Quick Global Search Trigger (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('shafy:open-command-palette'))}
+              title="بحث سريع (Ctrl+K)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '7px 11px',
+                borderRadius: '11px',
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                color: '#475569',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              <Search size={14} color="#7c3aed" />
+              <span>بحث</span>
+              <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#fff', border: '1px solid #cbd5e1', borderRadius: '5px', padding: '1px 5px' }}>
+                Ctrl+K
+              </span>
+            </button>
+
             <Link
               href="/appointments/new"
               className="btn btn-primary"

@@ -1,0 +1,23 @@
+{
+  "name": "شافي لاستقبال مراكز العلاج الطبيعي (Reception)",
+  "short_name": "شافي للريسيبشن",
+  "description": "بوابة مكتب الاستقبال — طابور الانتظار الحي، الحجوزات، الخزينة، وتذاكر المرضى",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1e1b4b",
+  "theme_color": "#7c3aed",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/shafy-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/shafy-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
