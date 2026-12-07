@@ -8,6 +8,7 @@ import { calculateDiscountValues, PATIENT_DISCOUNT_REASONS } from '../../lib/dis
 import { format12h, formatCurrency, getStatusInfo, getTodayString } from '../../lib/utils';
 import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, SectionTitle, Sheet, Stat, palette } from './ui';
 import { allDoctors, allStatuses, appointmentStatuses, doctorOptions, printReport, roomOptions } from './reception';
+import { MobileReceptionPowerCard } from './MobileReceptionPowerCard';
 
 const nextStep = {
   pending: { status: 'confirmed', label: 'تأكيد الحجز', icon: 'checkmark-circle-outline' },
@@ -134,6 +135,7 @@ export function Dashboard({ router }) {
           <Stat label="قيمة حجوزات اليوم" value={formatCurrency(d.stats.income)} />
         </Row>
         <Feedback message={d.toastMsg} />
+        <MobileReceptionPowerCard appointments={d.filteredAppointments || []} centerName={d.centerName} />
         <SectionTitle action={<Action compact tone="ghost" icon="options-outline" onPress={() => setFilters(true)}>{d.selectedDoctorFilter === 'all' ? 'الأخصائي' : 'أخصائي محدد'}</Action>}>طابور اليوم</SectionTitle>
         <Field placeholder="ابحث بالمريض أو الهاتف أو الأخصائي" value={d.searchQuery} onChange={d.setSearchQuery} />
         <Chips options={statusChips(d.stats)} value={d.statusFilter} onChange={d.setStatusFilter} />
