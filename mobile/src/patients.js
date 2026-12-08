@@ -206,7 +206,7 @@ function patientInfo(item) {
   return { name, phone, total, completed, remaining, realPhone, packageName: item.packageName || item.activePackageName };
 }
 
-const PORTAL_BASE_URL = 'https://shafy-physio-reception-web.vercel.app';
+const PORTAL_BASE_URL = 'https://shafyphysioreceptionweb.vercel.app';
 
 const patientFilters = [
   { id: 'all', label: 'الكل' },

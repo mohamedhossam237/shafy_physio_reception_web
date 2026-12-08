@@ -4,7 +4,7 @@ import { formatCurrency } from '../../lib/utils';
 import { Action, Card, Copy, Row, palette } from './ui';
 import { printReport } from './reception';
 
-const PORTAL_BASE_URL = 'https://shafy-physio-reception-web.vercel.app';
+const PORTAL_BASE_URL = 'https://shafyphysioreceptionweb.vercel.app';
 
 export function MobileReceptionPowerCard({ appointments = [], centerName = 'مركز شافي للعلاج الطبيعي' }) {
   const [selectedPatient, setSelectedPatient] = useState(null);
