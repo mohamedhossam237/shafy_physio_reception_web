@@ -21,8 +21,34 @@ const paymentStatuses = [
   { id: 'package', label: 'مخصوم من باقة سابقة' },
 ];
 
+// One-shot booking dictation: everything is said at once, then the AI parser
+// distributes it over the patient, doctor, date and time fields.
+function BookingVoiceCard({ b }) {
+  const [transcript, setTranscript] = useState('');
+  const [filled, setFilled] = useState(null);
+  async function apply() {
+    setFilled(null);
+    const count = await b.applyBookingDictation(transcript);
+    setFilled(count);
+  }
+  return (
+    <Card>
+      <Copy kind="heading">🎙️ سجّل الحجز كله بالصوت</Copy>
+      <Copy kind="muted">
+        اضغط المايك وقل البيانات مرة واحدة، مثال: «محمد علي، 35 سنة، مدرس، متزوج، رقمه 01012345678، ساكن في الهرم، عنده خشونة ركبة، بكرة الساعة 5 مع دكتور أحمد».
+      </Copy>
+      <Field dictation multiline placeholder="النص المُملى سيظهر هنا ويمكنك تعديله..." value={transcript} onChange={setTranscript} />
+      <Action tone="primary" icon="sparkles-outline" busy={b.dictationParsing} disabled={!transcript.trim()} onPress={apply}>
+        وزّع البيانات على الحقول
+      </Action>
+      <Feedback message={b.dictationError} error />
+      {filled > 0 && !b.dictationError ? <Feedback message={`تم ملء ${filled} حقل — راجع البيانات في كل خطوة قبل التأكيد.`} /> : null}
+    </Card>
+  );
+}
+
 export function Booking({ router }) {
-  const b = useBooking(router, { allowWhatsAppFallback: true });
+  const b = useBooking(router, { allowWhatsAppFallback: true, apiBaseUrl: PORTAL_BASE_URL });
   const [step, setStep] = useState(0);
   const [validation, setValidation] = useState('');
   const steps = ['المريض', 'الخدمة والموعد', 'الدفع والتأكيد'];
@@ -64,6 +90,7 @@ export function Booking({ router }) {
         })}
       </Row>
       <Feedback message={validation || b.errorMsg} error />
+      {step === 0 && <BookingVoiceCard b={b} />}
       {step === 0 && (
         <Card>
           <Copy kind="heading">بيانات المريض</Copy>
@@ -88,9 +115,12 @@ export function Booking({ router }) {
           <Row><Action icon="shuffle-outline" onPress={b.generateRandomPhoneId}>إنشاء معرّف بدون هاتف</Action></Row>
           <Choose label="صلة القرابة بصاحب الرقم" value={b.familyRelation} onChange={b.setFamilyRelation} options={FAMILY_RELATIONS} />
           <Field
-            label="عنوان المريض" placeholder="المنطقة، الشارع، رقم العقار" icon="location-outline"
+            dictation label="عنوان المريض" placeholder="المنطقة، الشارع، رقم العقار" icon="location-outline"
             value={b.patientAddress} onChange={b.setPatientAddress} autoComplete="street-address" textContentType="fullStreetAddress"
           />
+          <Field label="السن" value={b.patientAge} onChange={b.setPatientAge} keyboardType="number-pad" />
+          <Field dictation label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={b.patientOccupation} onChange={b.setPatientOccupation} />
+          <Choose label="الحالة الاجتماعية" value={b.patientMaritalStatus} options={maritalOptions} onChange={b.setPatientMaritalStatus} />
           <Field dictation label="التشخيص أو سبب الزيارة" value={b.diagnosisOrReason} onChange={b.setDiagnosisOrReason} multiline />
         </Card>
       )}

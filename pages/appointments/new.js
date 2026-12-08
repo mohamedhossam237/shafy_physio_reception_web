@@ -2,10 +2,11 @@ import React from 'react';
 import ReceptionLayout from '@/components/layout/ReceptionLayout';
 import { useRouter } from 'next/router';
 import { CalendarPlus, User, Stethoscope, Calendar, DollarSign, Search, MessageCircle, Tag, Sparkles } from 'lucide-react';
-import { formatCurrency, format12h, FAMILY_RELATIONS, DEFAULT_TIME_SLOTS } from '@/lib/utils';
+import { formatCurrency, format12h, FAMILY_RELATIONS, DEFAULT_TIME_SLOTS, MARITAL_STATUSES } from '@/lib/utils';
 import { PATIENT_DISCOUNT_REASONS } from '@/lib/discountService';
 import { useBooking } from '@/lib/reception/useBooking';
 import { DictationLabel } from '@/components/common/VoiceDictation';
+import BookingDictationCard from '@/components/reception/BookingDictationCard';
 
 export default function BookNewAppointmentPage() {
   const router = useRouter();
@@ -29,6 +30,12 @@ export default function BookNewAppointmentPage() {
     setDiagnosisOrReason,
     patientAddress,
     setPatientAddress,
+    patientAge,
+    setPatientAge,
+    patientOccupation,
+    setPatientOccupation,
+    patientMaritalStatus,
+    setPatientMaritalStatus,
     selectedDoctorId,
     handleSelectDoctor,
     assignedRoom,
@@ -78,6 +85,9 @@ export default function BookNewAppointmentPage() {
     discountCalc,
     finalPayable,
     handleSubmit,
+    dictationParsing,
+    dictationError,
+    applyBookingDictation,
   } = useBooking(router);
 
   return (
@@ -110,6 +120,8 @@ export default function BookNewAppointmentPage() {
             {errorMsg}
           </div>
         )}
+
+        <BookingDictationCard onApply={applyBookingDictation} parsing={dictationParsing} error={dictationError} />
 
         {/* Section 1: Patient Selection or Registration */}
         <div className="glass-panel" style={{ padding: '24px' }}>
@@ -265,6 +277,48 @@ export default function BookNewAppointmentPage() {
               value={patientAddress}
               onChange={(e) => setPatientAddress(e.target.value)}
             />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginTop: '12px' }}>
+            <div className="form-group">
+              <label className="form-label">السن</label>
+              <input
+                type="number"
+                min="0"
+                max="120"
+                className="form-input"
+                placeholder="مثال: 38"
+                value={patientAge}
+                onChange={(e) => setPatientAge(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <DictationLabel value={patientOccupation} onChange={setPatientOccupation}>الوظيفة</DictationLabel>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="مثال: مدرس، مهندس، ربة منزل"
+                value={patientOccupation}
+                onChange={(e) => setPatientOccupation(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">الحالة الاجتماعية</label>
+              <select
+                className="form-input"
+                value={patientMaritalStatus}
+                onChange={(e) => setPatientMaritalStatus(e.target.value)}
+              >
+                <option value="">— غير محدد —</option>
+                {MARITAL_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="form-group" style={{ marginTop: '12px' }}>
