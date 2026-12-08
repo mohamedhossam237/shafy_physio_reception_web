@@ -1,183 +1,35 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React from 'react';
 import ReceptionLayout from '@/components/layout/ReceptionLayout';
-import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import {
-  Users,
-  UserPlus,
-  Search,
-  Phone,
-  Package,
-  CalendarPlus,
-  CheckCircle2,
-  X,
-  Dumbbell,
-} from 'lucide-react';
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  doc,
-  updateDoc,
-  serverTimestamp,
-  limit,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { formatCurrency } from '@/lib/utils';
+import { Users, UserPlus, Search, Package, CalendarPlus, CheckCircle2, X, Dumbbell, Pencil } from 'lucide-react';
+import { MARITAL_STATUSES, formatCurrency } from '@/lib/utils';
+import { usePatients } from '@/lib/reception/usePatients';
+import { openExecutiveRehabPdfReport } from '@/lib/executiveRehabReportPrint';
 
 export default function ReceptionPatientsPage() {
-  const { user, centerId, centerDoctors, centerPackages } = useAuth();
-  const [patients, setPatients] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [toastMsg, setToastMsg] = useState('');
-
-  // Quick Package Assignment Modal
-  const [assignModalPatient, setAssignModalPatient] = useState(null);
-  const [selectedPkgId, setSelectedPkgId] = useState('');
-  const [savingPkg, setSavingPkg] = useState(false);
-
-  const showToast = (msg) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
-  };
-
-  const loadPatients = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const map = new Map();
-      if (centerId) {
-        const [snapC1, snapC2] = await Promise.all([
-          getDocs(query(collection(db, 'patients'), where('centerId', '==', centerId), limit(150))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, 'patients'), where('center_id', '==', centerId), limit(150))).catch(() => ({ docs: [] })),
-        ]);
-        [...snapC1.docs, ...snapC2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
-      }
-
-      const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
-      for (const dId of docIds.slice(0, 10)) {
-        const [s1, s2] = await Promise.all([
-          getDocs(
-            query(collection(db, 'patients'), where('registeredBy', '==', dId), limit(80))
-          ).catch(() => ({ docs: [] })),
-          getDocs(
-            query(
-              collection(db, 'patients'),
-              where('associatedDoctors', 'array-contains', dId),
-              limit(80)
-            )
-          ).catch(() => ({ docs: [] })),
-        ]);
-        [...s1.docs, ...s2.docs].forEach((d) => {
-          if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
-        });
-      }
-
-      const strictlyLinked = Array.from(map.values()).filter((p) => {
-        if (!centerId) return true;
-        if (p.centerId && p.centerId !== centerId) return false;
-        if (p.center_id && p.center_id !== centerId) return false;
-        const matchesCenter = p.centerId === centerId || p.center_id === centerId;
-        const matchesDoc = docIds.length > 0 && (
-          docIds.includes(p.registeredBy) ||
-          (Array.isArray(p.associatedDoctors) && p.associatedDoctors.some((id) => docIds.includes(id)))
-        );
-        return matchesCenter || matchesDoc;
-      });
-
-      const sorted = strictlyLinked.sort((a, b) =>
-        String(a.name || a.patientName || '').localeCompare(String(b.name || b.patientName || ''))
-      );
-      setPatients(sorted);
-    } catch (err) {
-      console.error('Error loading patients:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadPatients();
-  }, [user, centerId, centerDoctors.length]);
-
-  const filtered = useMemo(() => {
-    if (!search.trim()) return patients;
-    const q = search.toLowerCase();
-    return patients.filter(
-      (p) =>
-        (p.name || p.patientName || '').toLowerCase().includes(q) ||
-        (p.phone || p.mobile || '').includes(q)
-    );
-  }, [patients, search]);
-
-  const handleOpenAssignPackage = (patient) => {
-    setAssignModalPatient(patient);
-    setSelectedPkgId(patient.packageId || centerPackages[0]?.id || '');
-  };
-
-  const handleSavePackageAssignment = async (e) => {
-    e.preventDefault();
-    if (!assignModalPatient || !selectedPkgId) return;
-    setSavingPkg(true);
-    try {
-      const pkg = centerPackages.find((p) => p.id === selectedPkgId);
-      if (!pkg) return;
-
-      const updates = {
-        packageId: pkg.id,
-        packageName: pkg.name,
-        packagePrice: Number(pkg.price || 0),
-        totalSessions: Number(pkg.sessionsCount || 1),
-        completedSessions: 0,
-        remainingSessions: Number(pkg.sessionsCount || 1),
-        packageStatus: 'active',
-        updatedAt: serverTimestamp(),
-      };
-
-      await updateDoc(doc(db, 'patients', assignModalPatient.id), updates);
-      setPatients((prev) =>
-        prev.map((p) => (p.id === assignModalPatient.id ? { ...p, ...updates } : p))
-      );
-      setAssignModalPatient(null);
-      showToast(`تم تفعيل "${pkg.name}" للمريض بنجاح`);
-    } catch (err) {
-      console.error('Error assigning package:', err);
-    } finally {
-      setSavingPkg(false);
-    }
-  };
-
-  const handleDeductPackageSession = async (patient) => {
-    const totalS = Number(patient.totalSessions || 0);
-    const compS = Number(patient.completedSessions || 0);
-    const remS =
-      patient.remainingSessions !== undefined
-        ? Number(patient.remainingSessions)
-        : Math.max(0, totalS - compS);
-    if (remS <= 0) return;
-
-    try {
-      const nextComp = compS + 1;
-      const nextRem = Math.max(0, remS - 1);
-      const updates = {
-        completedSessions: nextComp,
-        remainingSessions: nextRem,
-        packageStatus: nextRem === 0 ? 'completed' : 'active',
-        updatedAt: serverTimestamp(),
-      };
-      await updateDoc(doc(db, 'patients', patient.id), updates);
-      setPatients((prev) =>
-        prev.map((p) => (p.id === patient.id ? { ...p, ...updates } : p))
-      );
-      showToast(
-        `تم تسجيل حضور جلسة للمريض "${patient.name || patient.patientName}" (المتبقي: ${nextRem} جلسة)`
-      );
-    } catch (err) {
-      console.error('Error deducting session:', err);
-    }
-  };
+  const {
+    centerPackages,
+    loading,
+    search,
+    setSearch,
+    toastMsg,
+    assignModalPatient,
+    setAssignModalPatient,
+    selectedPkgId,
+    setSelectedPkgId,
+    savingPkg,
+    filtered,
+    handleOpenAssignPackage,
+    handleSavePackageAssignment,
+    handleDeductPackageSession,
+    infoModalPatient,
+    setInfoModalPatient,
+    infoForm,
+    setInfoForm,
+    savingInfo,
+    handleOpenPersonalInfo,
+    handleSavePersonalInfo,
+  } = usePatients();
 
   return (
     <ReceptionLayout
@@ -316,6 +168,11 @@ export default function ReceptionPatientsPage() {
                         <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, direction: 'ltr', textAlign: 'right' }}>
                           📞 {p.phone || p.mobile || '—'}
                         </div>
+                        {(p.age || p.occupation || p.maritalStatus) && (
+                          <div style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 700, marginTop: '3px' }}>
+                            {[p.age ? `${p.age} سنة` : null, p.occupation, p.maritalStatus].filter(Boolean).join(' • ')}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -370,6 +227,16 @@ export default function ReceptionPatientsPage() {
                       <span>{p.packageName ? 'تغيير / تجديد الباقة' : 'تفعيل باقة تأهيل'}</span>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPersonalInfo(p)}
+                      className="btn btn-outline"
+                      style={{ padding: '7px 12px', fontSize: '0.76rem' }}
+                    >
+                      <Pencil size={14} color="#7c3aed" />
+                      <span>البيانات الشخصية</span>
+                    </button>
+
                     {p.packageName && remS > 0 && (
                       <button
                         type="button"
@@ -387,6 +254,32 @@ export default function ReceptionPatientsPage() {
                         <span>حضور جلسة (-1)</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openExecutiveRehabPdfReport({
+                          patient: p,
+                          centerName: 'مركز شافي للعلاج الطبيعي والتأهيل',
+                          doctorName: p.assignedTherapistName || 'الأخصائي المعالج',
+                        })
+                      }
+                      className="btn btn-outline"
+                      style={{
+                        padding: '7px 11px',
+                        fontSize: '0.75rem',
+                        borderColor: '#93c5fd',
+                        color: '#1d4ed8',
+                        background: '#eff6ff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        fontWeight: 800,
+                      }}
+                      title="تصدير تقرير PDF موحد للمريض"
+                    >
+                      <span>📄 PDF موحد</span>
+                    </button>
 
                     <Link
                       href={`/exercises?patientId=${encodeURIComponent(p.id)}&name=${encodeURIComponent(p.name || p.name_ar || '')}&phone=${encodeURIComponent(p.phone || p.mobile || '')}&diagnosis=${encodeURIComponent(p.diagnosis || '')}`}
@@ -489,6 +382,102 @@ export default function ReceptionPatientsPage() {
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingPkg}>
                   {savingPkg ? 'جاري التفعيل...' : 'تفعيل الباقة وحفظ الرصيد'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Personal Info Modal */}
+      {infoModalPatient && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 110,
+            background: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: '500px',
+              padding: '24px',
+              background: '#ffffff',
+              borderRadius: '20px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0 }}>
+                البيانات الشخصية للمريض: {infoModalPatient.name || infoModalPatient.patientName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInfoModalPatient(null)}
+                style={{ background: '#f1f5f9', border: 'none', borderRadius: '10px', padding: '7px', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePersonalInfo} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div className="form-group">
+                <label className="form-label">السن</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="120"
+                  className="form-input"
+                  placeholder="مثال: 38"
+                  value={infoForm.age}
+                  onChange={(e) => setInfoForm((prev) => ({ ...prev, age: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">الوظيفة</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: مدرس، مهندس، ربة منزل"
+                  value={infoForm.occupation}
+                  onChange={(e) => setInfoForm((prev) => ({ ...prev, occupation: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">الحالة الاجتماعية</label>
+                <select
+                  className="form-input"
+                  value={infoForm.maritalStatus}
+                  onChange={(e) => setInfoForm((prev) => ({ ...prev, maritalStatus: e.target.value }))}
+                >
+                  <option value="">— غير محدد —</option>
+                  {MARITAL_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setInfoModalPatient(null)}
+                >
+                  إلغاء
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingInfo}>
+                  {savingInfo ? 'جاري الحفظ...' : 'حفظ البيانات'}
                 </button>
               </div>
             </form>
