@@ -8,12 +8,13 @@ import { useBooking } from '../../lib/reception/useBooking';
 import { usePatients } from '../../lib/reception/usePatients';
 import { usePatientRegistration } from '../../lib/reception/usePatientRegistration';
 import { PAYMENT_METHODS } from '../../lib/reception/finance';
-import { DEFAULT_TIME_SLOTS, FAMILY_RELATIONS, format12h, formatCurrency } from '../../lib/utils';
+import { DEFAULT_TIME_SLOTS, FAMILY_RELATIONS, MARITAL_STATUSES, format12h, formatCurrency } from '../../lib/utils';
 import { DiscountFields } from './appointments';
 import { doctorOptions, packageOptions, roomOptions } from './reception';
 import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, Sheet, TimeField, Toggle, palette } from './ui';
 
 const withoutPackage = { id: '', label: 'بدون باقة — جلسات منفردة' };
+const maritalOptions = [{ id: '', label: 'غير محدد' }, ...MARITAL_STATUSES];
 const paymentStatuses = [
   { id: 'paid', label: 'تم التحصيل الآن' },
   { id: 'unpaid', label: 'يدفع بعد الجلسة' },
@@ -184,11 +185,12 @@ const patientFilters = [
   { id: 'none', label: 'بدون باقة' },
 ];
 
-export function PatientCard({ item, router, onPackage, onDeduct, onQr }) {
+export function PatientCard({ item, router, onPackage, onDeduct, onQr, onInfo }) {
   const info = patientInfo(item);
   const progress = info.total > 0 ? Math.min(1, info.completed / info.total) : 0;
   const needsRenewal = info.total > 0 && info.remaining > 0 && info.remaining <= 2;
   const adherenceDays = Array.isArray(item.homeAdherenceLogs) ? item.homeAdherenceLogs.length : 0;
+  const personalLine = [item.age ? `${item.age} سنة` : null, item.occupation, item.maritalStatus].filter(Boolean).join(' • ');
   return (
     <Card style={styles.patientCard}>
       <Row style={styles.patientHead}>
@@ -196,6 +198,7 @@ export function PatientCard({ item, router, onPackage, onDeduct, onQr }) {
         <View style={styles.fill}>
           <Copy kind="heading" style={styles.patientName}>{info.name}</Copy>
           <Copy kind="muted" style={styles.ltrText}>{info.phone || 'بدون هاتف'}</Copy>
+          {personalLine ? <Copy kind="muted" numberOfLines={1}>{personalLine}</Copy> : null}
         </View>
         <Row style={styles.contact}>
           {onQr && (
@@ -249,6 +252,7 @@ export function PatientCard({ item, router, onPackage, onDeduct, onQr }) {
         {onQr && <Action compact icon="qr-code-outline" onPress={() => onQr(item)}>QR البوابة</Action>}
         {info.remaining > 0 && <Action compact tone="success" icon="checkmark-done-outline" onPress={() => onDeduct(item)}>حضور جلسة باقة</Action>}
         <Action compact icon="layers-outline" onPress={() => onPackage(item)}>{info.packageName ? 'تغيير الباقة' : 'تفعيل باقة'}</Action>
+        {onInfo && <Action compact icon="person-outline" onPress={() => onInfo(item)}>البيانات الشخصية</Action>}
         <Action compact icon="fitness-outline" onPress={() => router.push('/exercises', { patientId: item.id, name: info.name, phone: info.phone, diagnosis: item.diagnosis })}>برنامج منزلي</Action>
       </Row>
     </Card>
@@ -315,6 +319,7 @@ export function Patients({ router }) {
             onPackage={p.handleOpenAssignPackage}
             onDeduct={p.handleDeductPackageSession}
             onQr={setQrPatient}
+            onInfo={p.handleOpenPersonalInfo}
           />
         )}
       >
@@ -406,6 +411,23 @@ export function Patients({ router }) {
           </Page>
         </Sheet>
       )}
+      {p.infoModalPatient && (
+        <Sheet title="البيانات الشخصية للمريض" close={() => p.setInfoModalPatient(null)}>
+          <Page>
+            <Feedback message={p.toastMsg} />
+            <Card>
+              <Row style={styles.patientHead}>
+                <Avatar name={p.infoModalPatient.name || p.infoModalPatient.patientName} />
+                <Copy kind="heading" style={styles.fill}>{p.infoModalPatient.name || p.infoModalPatient.patientName}</Copy>
+              </Row>
+              <Field label="السن" value={p.infoForm.age} onChange={value => p.setInfoForm(prev => ({ ...prev, age: value }))} keyboardType="number-pad" />
+              <Field label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.infoForm.occupation} onChange={value => p.setInfoForm(prev => ({ ...prev, occupation: value }))} />
+              <Choose label="الحالة الاجتماعية" value={p.infoForm.maritalStatus} options={maritalOptions} onChange={value => p.setInfoForm(prev => ({ ...prev, maritalStatus: value }))} />
+              <Action tone="primary" icon="checkmark-done-outline" busy={p.savingInfo} onPress={() => p.handleSavePersonalInfo()}>حفظ البيانات</Action>
+            </Card>
+          </Page>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -423,6 +445,8 @@ export function PatientRegistration({ router }) {
         <Choose label="صلة القرابة بصاحب الرقم" options={FAMILY_RELATIONS} value={p.relation} onChange={p.setRelation} />
         <Field label="العمر" value={p.age} onChange={p.setAge} keyboardType="number-pad" />
         <Choose label="النوع" value={p.gender} options={['ذكر', 'أنثى']} onChange={p.setGender} />
+        <Field label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.occupation} onChange={p.setOccupation} />
+        <Choose label="الحالة الاجتماعية" value={p.maritalStatus} options={maritalOptions} onChange={p.setMaritalStatus} />
       </Card>
       <Card>
         <Copy kind="heading">المتابعة العلاجية</Copy>
