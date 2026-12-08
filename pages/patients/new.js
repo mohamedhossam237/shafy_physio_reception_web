@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { Info, Save } from 'lucide-react';
 import { FAMILY_RELATIONS, MARITAL_STATUSES, formatCurrency } from '@/lib/utils';
 import { usePatientRegistration } from '@/lib/reception/usePatientRegistration';
+import { DictationLabel } from '@/components/common/VoiceDictation';
 
 export default function AddNewPatientReceptionPage() {
   const router = useRouter();
@@ -89,7 +90,7 @@ export default function AddNewPatientReceptionPage() {
         >
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
             <div className="form-group">
-              <label className="form-label">الاسم بالكامل *</label>
+              <DictationLabel value={name} onChange={setName}>الاسم بالكامل *</DictationLabel>
               <input
                 type="text"
                 className="form-input"
@@ -173,7 +174,7 @@ export default function AddNewPatientReceptionPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
             <div className="form-group">
-              <label className="form-label">الوظيفة (اختياري)</label>
+              <DictationLabel value={occupation} onChange={setOccupation}>الوظيفة (اختياري)</DictationLabel>
               <input
                 type="text"
                 className="form-input"
@@ -237,7 +238,7 @@ export default function AddNewPatientReceptionPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
             <div className="form-group">
-              <label className="form-label">التشخيص المبدئي / منطقة التأهيل</label>
+              <DictationLabel value={diagnosis} onChange={setDiagnosis}>التشخيص المبدئي / منطقة التأهيل</DictationLabel>
               <input
                 type="text"
                 className="form-input"
@@ -248,7 +249,7 @@ export default function AddNewPatientReceptionPage() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">الطبيب المحول / المشرف</label>
+              <DictationLabel value={referringDoctor} onChange={setReferringDoctor}>الطبيب المحول / المشرف</DictationLabel>
               <input
                 type="text"
                 className="form-input"

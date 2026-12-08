@@ -1,12 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Modal, Platform, Pressable, ScrollView,
+  ActivityIndicator, Alert, FlatList, Modal, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { format12h, getTodayString } from '../../lib/utils';
 
 export const palette = {
@@ -62,7 +63,101 @@ export function Badge({ children, color = palette.accent, background = palette.s
   return <Copy kind="label" style={[styles.badge, { color, backgroundColor: background }]}>{children}</Copy>;
 }
 
-export function Field({ label, value, onChange, multiline, ltr, error, keyboardType, icon, trailing, ...props }) {
+// ---------------------------------------------------------------------------
+// Speech-to-text (Arabic dictation). One recognizer runs at a time; the mic that
+// started it owns the results and appends final phrases to its field.
+// ---------------------------------------------------------------------------
+let activeMic = null;
+
+export const appendText = (prev, chunk) => {
+  const base = String(prev || '').trimEnd();
+  return base ? `${base} ${chunk}` : chunk;
+};
+
+export function VoiceMic({ value, onChange, lang = 'ar-EG' }) {
+  const [listening, setListening] = useState(false);
+  const owner = useRef({ reset: () => setListening(false) }).current;
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    valueRef.current = value;
+    onChangeRef.current = onChange;
+  }, [value, onChange]);
+
+  useSpeechRecognitionEvent('result', event => {
+    if (activeMic !== owner || !event.isFinal) return;
+    const text = String(event.results?.[0]?.transcript || '').trim();
+    if (!text) return;
+    const next = appendText(valueRef.current, text);
+    valueRef.current = next;
+    onChangeRef.current?.(next);
+  });
+  useSpeechRecognitionEvent('end', () => {
+    if (activeMic !== owner) return;
+    activeMic = null;
+    setListening(false);
+  });
+  useSpeechRecognitionEvent('error', event => {
+    if (activeMic !== owner) return;
+    if (event.error === 'no-speech' || event.error === 'aborted' || event.error === 'speech-timeout') return;
+    Alert.alert(
+      'الإملاء الصوتي',
+      event.error === 'not-allowed'
+        ? 'لم يتم السماح بالمايكروفون — فعّل الصلاحية من إعدادات الهاتف.'
+        : event.error === 'network'
+          ? 'الإملاء الصوتي يحتاج اتصال بالإنترنت، حاول مرة أخرى.'
+          : 'تعذر تشغيل الإملاء الصوتي، حاول مرة أخرى.'
+    );
+  });
+
+  useEffect(() => () => {
+    if (activeMic === owner) {
+      activeMic = null;
+      try { ExpoSpeechRecognitionModule.abort(); } catch { /* noop */ }
+    }
+  }, [owner]);
+
+  async function toggle() {
+    if (listening && activeMic === owner) {
+      try { ExpoSpeechRecognitionModule.stop(); } catch { /* noop */ }
+      return;
+    }
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('الإملاء الصوتي', 'يحتاج التطبيق صلاحية المايكروفون لاستخدام الإملاء الصوتي.');
+        return;
+      }
+      if (activeMic && activeMic !== owner) {
+        activeMic.reset();
+        try { ExpoSpeechRecognitionModule.abort(); } catch { /* noop */ }
+      }
+      activeMic = owner;
+      setListening(true);
+      ExpoSpeechRecognitionModule.start({ lang, interimResults: false, continuous: true });
+    } catch {
+      activeMic = null;
+      setListening(false);
+      Alert.alert('الإملاء الصوتي', 'الإملاء الصوتي غير متاح على هذا الجهاز.');
+    }
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={listening ? 'إيقاف الإملاء الصوتي' : 'إملاء صوتي'}
+      accessibilityState={{ selected: listening }}
+      onPress={toggle}
+      hitSlop={8}
+      style={({ pressed }) => [styles.mic, listening && styles.micActive, pressed && styles.pressed]}
+    >
+      <Icon name={listening ? 'stop' : 'mic-outline'} size={19} color={listening ? palette.danger : palette.accent} />
+    </Pressable>
+  );
+}
+
+export function Field({ label, value, onChange, multiline, ltr, error, keyboardType, icon, trailing: trailingProp, dictation, ...props }) {
+  const trailing = dictation ? <VoiceMic value={value} onChange={onChange} /> : trailingProp;
   const [focused, setFocused] = useState(false);
   function update(text) {
     if (['number-pad', 'decimal-pad', 'phone-pad'].includes(keyboardType)) {
@@ -82,7 +177,7 @@ export function Field({ label, value, onChange, multiline, ltr, error, keyboardT
       multiline={multiline}
       placeholderTextColor={palette.muted}
       style={icon || trailing
-        ? [styles.bareInput, ltr && styles.ltr]
+        ? [styles.bareInput, ltr && styles.ltr, multiline && styles.multiline]
         : [styles.input, ltr && styles.ltr, multiline && styles.multiline, focused && styles.focusedInput, error && styles.errorInput]}
     />
   );
@@ -424,6 +519,8 @@ const styles = StyleSheet.create({
   errorInput: { borderColor: palette.danger },
   focusedInput: { borderColor: palette.accent, backgroundColor: palette.surface },
   inputRow: { direction: 'ltr', flexDirection: 'row-reverse', alignItems: 'center', gap: 10, paddingVertical: 0 },
+  mic: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.soft },
+  micActive: { backgroundColor: '#fde7ee' },
   bareInput: { flex: 1, minHeight: 50, color: palette.ink, fontSize: 16, textAlign: 'right', writingDirection: 'rtl', paddingVertical: 10 },
   sheet: { flex: 1, backgroundColor: palette.background },
   sheetHeader: { paddingHorizontal: 16, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderColor: palette.border },

@@ -28,6 +28,13 @@
           "color": "#643bb6",
           "defaultChannel": "bookings"
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يستخدم التطبيق المايكروفون للإملاء الصوتي لبيانات المرضى.",
+          "speechRecognitionPermission": "يستخدم التطبيق التعرف على الكلام لكتابة بيانات المرضى بالصوت."
+        }
       ]
     ],
     "splash": {

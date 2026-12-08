@@ -83,7 +83,7 @@ export function Booking({ router }) {
             </Pressable>
           ))}
           {b.selectedPatientId && <Badge>ملف مريض مسجل</Badge>}
-          <Field label="اسم المريض" value={b.patientName} onChange={value => { b.setPatientName(value); b.setSelectedPatientId(''); }} />
+          <Field dictation label="اسم المريض" value={b.patientName} onChange={value => { b.setPatientName(value); b.setSelectedPatientId(''); }} />
           <Field label="رقم الهاتف" value={b.patientPhone} onChange={b.setPatientPhone} keyboardType="phone-pad" ltr />
           <Row><Action icon="shuffle-outline" onPress={b.generateRandomPhoneId}>إنشاء معرّف بدون هاتف</Action></Row>
           <Choose label="صلة القرابة بصاحب الرقم" value={b.familyRelation} onChange={b.setFamilyRelation} options={FAMILY_RELATIONS} />
@@ -91,7 +91,7 @@ export function Booking({ router }) {
             label="عنوان المريض" placeholder="المنطقة، الشارع، رقم العقار" icon="location-outline"
             value={b.patientAddress} onChange={b.setPatientAddress} autoComplete="street-address" textContentType="fullStreetAddress"
           />
-          <Field label="التشخيص أو سبب الزيارة" value={b.diagnosisOrReason} onChange={b.setDiagnosisOrReason} multiline />
+          <Field dictation label="التشخيص أو سبب الزيارة" value={b.diagnosisOrReason} onChange={b.setDiagnosisOrReason} multiline />
         </Card>
       )}
       {step === 1 && (
@@ -152,7 +152,7 @@ export function Booking({ router }) {
               <Icon name="logo-whatsapp" size={18} color={palette.whatsapp} />
               <Copy kind="muted" style={styles.fill}>يُرسل التأكيد تلقائياً عبر WAPilot، وتُجدول رسالة متابعة للاطمئنان على المريض بعد ٣ أيام من الموعد.</Copy>
             </Row>
-            <Field label="ملاحظات الحجز" value={b.notes} onChange={b.setNotes} multiline />
+            <Field dictation label="ملاحظات الحجز" value={b.notes} onChange={b.setNotes} multiline />
           </Card>
         </>
       )}
@@ -421,7 +421,7 @@ export function Patients({ router }) {
                 <Copy kind="heading" style={styles.fill}>{p.infoModalPatient.name || p.infoModalPatient.patientName}</Copy>
               </Row>
               <Field label="السن" value={p.infoForm.age} onChange={value => p.setInfoForm(prev => ({ ...prev, age: value }))} keyboardType="number-pad" />
-              <Field label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.infoForm.occupation} onChange={value => p.setInfoForm(prev => ({ ...prev, occupation: value }))} />
+              <Field dictation label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.infoForm.occupation} onChange={value => p.setInfoForm(prev => ({ ...prev, occupation: value }))} />
               <Choose label="الحالة الاجتماعية" value={p.infoForm.maritalStatus} options={maritalOptions} onChange={value => p.setInfoForm(prev => ({ ...prev, maritalStatus: value }))} />
               <Action tone="primary" icon="checkmark-done-outline" busy={p.savingInfo} onPress={() => p.handleSavePersonalInfo()}>حفظ البيانات</Action>
             </Card>
@@ -439,21 +439,21 @@ export function PatientRegistration({ router }) {
       <Feedback message={p.errorMsg} error />
       <Card>
         <Copy kind="heading">البيانات الشخصية</Copy>
-        <Field label="اسم المريض الكامل" value={p.name} onChange={p.setName} />
+        <Field dictation label="اسم المريض الكامل" value={p.name} onChange={p.setName} />
         <Field label="رقم الهاتف" value={p.phone} onChange={p.setPhone} keyboardType="phone-pad" ltr />
         <Row><Action icon="shuffle-outline" onPress={p.generateRandomPhone}>إنشاء معرّف مؤقت</Action></Row>
         <Choose label="صلة القرابة بصاحب الرقم" options={FAMILY_RELATIONS} value={p.relation} onChange={p.setRelation} />
         <Field label="العمر" value={p.age} onChange={p.setAge} keyboardType="number-pad" />
         <Choose label="النوع" value={p.gender} options={['ذكر', 'أنثى']} onChange={p.setGender} />
-        <Field label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.occupation} onChange={p.setOccupation} />
+        <Field dictation label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={p.occupation} onChange={p.setOccupation} />
         <Choose label="الحالة الاجتماعية" value={p.maritalStatus} options={maritalOptions} onChange={p.setMaritalStatus} />
       </Card>
       <Card>
         <Copy kind="heading">المتابعة العلاجية</Copy>
         <Choose label="الأخصائي المسؤول" value={p.selectedDoctorId} options={doctorOptions(p.centerDoctors)} onChange={p.setSelectedDoctorId} searchable />
         <Choose label="باقة التأهيل" value={p.selectedPackageId} options={[withoutPackage, ...packageOptions(p.centerPackages)]} onChange={p.setSelectedPackageId} />
-        <Field label="التشخيص أو سبب الزيارة" value={p.diagnosis} onChange={p.setDiagnosis} multiline />
-        <Field label="الطبيب المحوّل" value={p.referringDoctor} onChange={p.setReferringDoctor} />
+        <Field dictation label="التشخيص أو سبب الزيارة" value={p.diagnosis} onChange={p.setDiagnosis} multiline />
+        <Field dictation label="الطبيب المحوّل" value={p.referringDoctor} onChange={p.setReferringDoctor} />
       </Card>
       <Action tone="primary" busy={p.submitting} onPress={() => p.handleSavePatient()}>حفظ ملف المريض</Action>
     </Page>

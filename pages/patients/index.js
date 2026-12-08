@@ -5,6 +5,7 @@ import { Users, UserPlus, Search, Package, CalendarPlus, CheckCircle2, X, Dumbbe
 import { MARITAL_STATUSES, formatCurrency } from '@/lib/utils';
 import { usePatients } from '@/lib/reception/usePatients';
 import { openExecutiveRehabPdfReport } from '@/lib/executiveRehabReportPrint';
+import { DictationLabel } from '@/components/common/VoiceDictation';
 
 export default function ReceptionPatientsPage() {
   const {
@@ -442,7 +443,12 @@ export default function ReceptionPatientsPage() {
               </div>
 
               <div className="form-group">
-                <label className="form-label">الوظيفة</label>
+                <DictationLabel
+                  value={infoForm.occupation}
+                  onChange={(next) => setInfoForm((prev) => ({ ...prev, occupation: next }))}
+                >
+                  الوظيفة
+                </DictationLabel>
                 <input
                   type="text"
                   className="form-input"
