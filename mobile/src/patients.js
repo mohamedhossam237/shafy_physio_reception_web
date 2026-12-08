@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import * as Print from 'expo-print';
 import { openWhatsApp } from '../../lib/receptionPlatform';
 import { normalizePhoneForWhatsApp } from '../../lib/wapilot';
 import { useBooking } from '../../lib/reception/useBooking';
@@ -173,15 +175,20 @@ function patientInfo(item) {
   return { name, phone, total, completed, remaining, realPhone, packageName: item.packageName || item.activePackageName };
 }
 
+const PORTAL_BASE_URL = 'https://shafy-physio-reception-web.vercel.app';
+
 const patientFilters = [
   { id: 'all', label: 'الكل' },
   { id: 'package', label: 'باقة نشطة' },
+  { id: 'renewal', label: 'قرب انتهاء الباقة' },
   { id: 'none', label: 'بدون باقة' },
 ];
 
-export function PatientCard({ item, router, onPackage, onDeduct }) {
+export function PatientCard({ item, router, onPackage, onDeduct, onQr }) {
   const info = patientInfo(item);
   const progress = info.total > 0 ? Math.min(1, info.completed / info.total) : 0;
+  const needsRenewal = info.total > 0 && info.remaining > 0 && info.remaining <= 2;
+  const adherenceDays = Array.isArray(item.homeAdherenceLogs) ? item.homeAdherenceLogs.length : 0;
   return (
     <Card style={styles.patientCard}>
       <Row style={styles.patientHead}>
@@ -190,37 +197,56 @@ export function PatientCard({ item, router, onPackage, onDeduct }) {
           <Copy kind="heading" style={styles.patientName}>{info.name}</Copy>
           <Copy kind="muted" style={styles.ltrText}>{info.phone || 'بدون هاتف'}</Copy>
         </View>
-        {info.realPhone && (
-          <Row style={styles.contact}>
-            <IconButton icon="call-outline" label={`اتصال بـ ${info.name}`} size={40} onPress={() => Linking.openURL(`tel:${info.phone}`).catch(() => {})} />
+        <Row style={styles.contact}>
+          {onQr && (
             <IconButton
-              icon="logo-whatsapp" label={`واتساب ${info.name}`} size={40}
-              color={palette.whatsapp} background={palette.whatsappSoft}
-              onPress={() => openWhatsApp(normalizePhoneForWhatsApp(info.phone), `مرحباً ${info.name} 👋`).catch(() => {})}
+              icon="qr-code-outline"
+              label={`QR بوابة ${info.name}`}
+              size={40}
+              color={palette.primary}
+              background="#f5f3ff"
+              onPress={() => onQr(item)}
             />
-          </Row>
-        )}
+          )}
+          {info.realPhone && (
+            <>
+              <IconButton icon="call-outline" label={`اتصال بـ ${info.name}`} size={40} onPress={() => Linking.openURL(`tel:${info.phone}`).catch(() => {})} />
+              <IconButton
+                icon="logo-whatsapp" label={`واتساب ${info.name}`} size={40}
+                color={palette.whatsapp} background={palette.whatsappSoft}
+                onPress={() => openWhatsApp(normalizePhoneForWhatsApp(info.phone), `مرحباً ${info.name} 👋`).catch(() => {})}
+              />
+            </>
+          )}
+        </Row>
       </Row>
-      {(item.doctorName || item.diagnosis || item.address) && (
+      {(item.doctorName || item.diagnosis || item.address || adherenceDays > 0) && (
         <Row style={styles.tags}>
           {item.doctorName ? <View style={styles.tag}><Icon name="medkit-outline" size={14} /><Copy kind="label" style={styles.tagText}>{item.doctorName}</Copy></View> : null}
           {item.diagnosis ? <View style={styles.tag}><Icon name="document-text-outline" size={14} /><Copy kind="label" style={styles.tagText} numberOfLines={1}>{item.diagnosis}</Copy></View> : null}
           {item.address ? <View style={styles.tag}><Icon name="location-outline" size={14} /><Copy kind="label" style={styles.tagText} numberOfLines={1}>{item.address}</Copy></View> : null}
+          {adherenceDays > 0 && <View style={styles.tag}><Icon name="checkmark-circle-outline" size={14} color={palette.green} /><Copy kind="label" style={[styles.tagText, { color: palette.green }]}>{`التزام منزلي: ${adherenceDays} يوم`}</Copy></View>}
           {item.totalDiscountsReceived > 0 && <View style={styles.tag}><Icon name="pricetag-outline" size={14} /><Copy kind="label" style={styles.tagText}>{`خصومات ${formatCurrency(item.totalDiscountsReceived)}`}</Copy></View>}
         </Row>
       )}
       {info.packageName && info.total > 0 ? (
         <View style={styles.packageBox}>
           <Row style={styles.packageHead}>
-            <Icon name="layers-outline" size={16} color={palette.green} />
+            <Icon name="layers-outline" size={16} color={needsRenewal ? '#d97706' : palette.green} />
             <Copy kind="label" style={[styles.fill, styles.packageName]}>{info.packageName}</Copy>
-            <Copy kind="label" style={styles.packageCount}>{`${info.remaining} من ${info.total} متبقية`}</Copy>
+            <Copy kind="label" style={[styles.packageCount, needsRenewal && { color: '#b45309' }]}>{`${info.remaining} من ${info.total} متبقية`}</Copy>
           </Row>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} /></View>
+          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: needsRenewal ? '#f59e0b' : palette.green }]} /></View>
+          {needsRenewal && (
+            <Copy kind="label" style={{ color: '#b45309', marginTop: 6, fontSize: 12 }}>
+              ⚠️ الباقة قربت تخلص — يُنصح بعرض التجديد على المريض اليوم
+            </Copy>
+          )}
         </View>
       ) : null}
       <Row style={styles.patientActions}>
         <Action compact tone="primary" icon="calendar-outline" onPress={() => router.push('/appointments/new', { patientId: item.id })}>حجز جلسة</Action>
+        {onQr && <Action compact icon="qr-code-outline" onPress={() => onQr(item)}>QR البوابة</Action>}
         {info.remaining > 0 && <Action compact tone="success" icon="checkmark-done-outline" onPress={() => onDeduct(item)}>حضور جلسة باقة</Action>}
         <Action compact icon="layers-outline" onPress={() => onPackage(item)}>{info.packageName ? 'تغيير الباقة' : 'تفعيل باقة'}</Action>
         <Action compact icon="fitness-outline" onPress={() => router.push('/exercises', { patientId: item.id, name: info.name, phone: info.phone, diagnosis: item.diagnosis })}>برنامج منزلي</Action>
@@ -232,14 +258,49 @@ export function PatientCard({ item, router, onPackage, onDeduct }) {
 export function Patients({ router }) {
   const p = usePatients();
   const [filter, setFilter] = useState('all');
+  const [qrPatient, setQrPatient] = useState(null);
   const withPackage = p.patients ? p.patients.filter(item => patientInfo(item).remaining > 0).length : null;
+  const renewalCount = p.patients
+    ? p.patients.filter(item => {
+        const i = patientInfo(item);
+        return i.total > 0 && i.remaining > 0 && i.remaining <= 2;
+      }).length
+    : 0;
   const visible = p.filtered.filter(item => {
     const info = patientInfo(item);
     if (filter === 'package' && info.remaining <= 0) return false;
+    if (filter === 'renewal' && !(info.total > 0 && info.remaining > 0 && info.remaining <= 2)) return false;
     if (filter === 'none' && info.remaining > 0) return false;
     return true;
   });
   const total = p.patients ? p.patients.length : p.filtered.length;
+  const qrInfo = qrPatient ? patientInfo(qrPatient) : null;
+  const qrPortalUrl = qrPatient ? `${PORTAL_BASE_URL}/patient-portal/${qrPatient.id}` : '';
+  const qrImageUrl = qrPortalUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrPortalUrl)}`
+    : '';
+
+  async function handlePrintQrCard() {
+    if (!qrPatient || !qrInfo) return;
+    try {
+      await Print.printAsync({
+        html: `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
+          body{font-family:sans-serif;text-align:center;padding:24px;color:#0f172a}
+          .card{max-width:340px;margin:0 auto;border:2px solid #7c3aed;border-radius:18px;padding:22px}
+          img{width:190px;height:190px;margin:14px auto;display:block}
+          h2{margin:0 0 6px;color:#5b21b6} p{margin:4px 0;font-size:13px;color:#475569}
+        </style></head><body><div class="card">
+          <h2>بوابة التمارين المنزلية</h2>
+          <p><strong>${qrInfo.name}</strong></p>
+          <img src="${qrImageUrl}" />
+          <p>امسح الكود بكاميرا الموبايل لمتابعة تمارينك اليومية وتسجيل إنجازك مباشرة بدون تسجيل دخول</p>
+        </div></body></html>`,
+      });
+    } catch {
+      Alert.alert('الطباعة', 'تعذرت طباعة كارت الـ QR على هذا الجهاز.');
+    }
+  }
+
   return (
     <>
       <Page
@@ -248,7 +309,13 @@ export function Patients({ router }) {
         onRefresh={p.loadPatients}
         empty={<Empty busy={p.loading}>{p.search ? 'لا توجد ملفات مطابقة للبحث' : 'لا توجد ملفات مرضى في هذه القائمة'}</Empty>}
         renderItem={({ item }) => (
-          <PatientCard item={item} router={router} onPackage={p.handleOpenAssignPackage} onDeduct={p.handleDeductPackageSession} />
+          <PatientCard
+            item={item}
+            router={router}
+            onPackage={p.handleOpenAssignPackage}
+            onDeduct={p.handleDeductPackageSession}
+            onQr={setQrPatient}
+          />
         )}
       >
         <Hero style={styles.patientsHero}>
@@ -269,11 +336,62 @@ export function Patients({ router }) {
           ) : null}
         />
         <Chips
-          options={patientFilters.map(option => ({ ...option, count: option.id === 'all' ? p.filtered.length : undefined }))}
+          options={patientFilters.map(option => ({
+            ...option,
+            count: option.id === 'all' ? p.filtered.length : option.id === 'renewal' ? renewalCount : undefined,
+          }))}
           value={filter} onChange={setFilter}
         />
         <Feedback message={p.toastMsg} />
       </Page>
+      {qrPatient && qrInfo && (
+        <Sheet title={`QR بوابة المريض — ${qrInfo.name}`} close={() => setQrPatient(null)}>
+          <Page>
+            <Card style={{ alignItems: 'center', gap: 12 }}>
+              <Image
+                source={{ uri: qrImageUrl }}
+                style={{ width: 210, height: 210, borderRadius: 14, backgroundColor: '#f8fafc' }}
+              />
+              <Copy kind="heading" style={{ textAlign: 'center' }}>{qrInfo.name}</Copy>
+              <Copy kind="muted" style={{ textAlign: 'center' }}>
+                يمسح المريض الكود بكاميرا الموبايل لفتح تمارينه المنزلية وتسجيل التزامه اليومي بدون تسجيل دخول.
+              </Copy>
+              <Copy kind="label" style={{ color: palette.green }}>
+                🏅 أيام الالتزام المنزلي المسجلة: {Array.isArray(qrPatient.homeAdherenceLogs) ? qrPatient.homeAdherenceLogs.length : 0} يوم
+              </Copy>
+              <Row style={{ flexWrap: 'wrap', justifyContent: 'center', gap: 8, width: '100%' }}>
+                <Action
+                  compact
+                  tone="whatsapp"
+                  icon="logo-whatsapp"
+                  onPress={() => {
+                    const phone = normalizePhoneForWhatsApp(qrInfo.phone);
+                    openWhatsApp(
+                      phone,
+                      `مرحباً أ/ ${qrInfo.name} 🌸\nده رابط بوابتك الشخصية لتمارين التأهيل المنزلي:\n${qrPortalUrl}\nاضغط "أتممت تمارين اليوم" بعد كل تمرين لمتابعة تحسنك لحظياً!`
+                    ).catch(() => {});
+                  }}
+                >
+                  إرسال واتساب
+                </Action>
+                <Action
+                  compact
+                  icon="copy-outline"
+                  onPress={async () => {
+                    await Clipboard.setStringAsync(qrPortalUrl);
+                    Alert.alert('تم النسخ ✅', 'تم نسخ رابط بوابة المريض المنزلية بنجاح.');
+                  }}
+                >
+                  نسخ الرابط
+                </Action>
+                <Action compact tone="primary" icon="print-outline" onPress={handlePrintQrCard}>
+                  طباعة كارت QR
+                </Action>
+              </Row>
+            </Card>
+          </Page>
+        </Sheet>
+      )}
       {p.assignModalPatient && (
         <Sheet title="تفعيل باقة تأهيل" close={() => p.setAssignModalPatient(null)}>
           <Page>
