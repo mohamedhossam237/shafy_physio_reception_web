@@ -60,8 +60,9 @@ export const AuthProvider = ({ children, onLogout }) => {
           if (Array.isArray(centerData.devices) && centerData.devices.length > 0) {
             setCenterDevices(centerData.devices);
           }
-          if (Array.isArray(centerData.services) && centerData.services.length > 0) {
-            setCenterServices(centerData.services);
+          if (Array.isArray(centerData.services)) {
+            // physio_centers/{id}.services is the admin's source of truth (even when empty)
+            setCenterServices(centerData.services.filter((s) => s && s.id));
           }
           if (centerData.defaultSessionPrice !== undefined || centerData.sessionPrice !== undefined) {
             setCenterSessionPrice(Number(centerData.defaultSessionPrice ?? centerData.sessionPrice ?? 350));
@@ -74,8 +75,9 @@ export const AuthProvider = ({ children, onLogout }) => {
           }
         }
 
-        // Also query center_services collection for real-time services
-        try {
+        // Legacy fallback: only read the center_services collection when the
+        // center has never saved a services list (otherwise deleted services reappear)
+        if (!Array.isArray(centerData.services)) try {
           const [srvSnap1, srvSnap2] = await Promise.all([
             getDocs(query(collection(db, 'center_services'), where('center_id', '==', resolvedCenterId))).catch(() => ({ docs: [] })),
             getDocs(query(collection(db, 'center_services'), where('centerId', '==', resolvedCenterId))).catch(() => ({ docs: [] })),
