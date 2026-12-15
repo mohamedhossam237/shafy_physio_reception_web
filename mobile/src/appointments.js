@@ -6,9 +6,9 @@ import { useNotifications } from '../../lib/reception/useNotifications';
 import { PAYMENT_METHODS } from '../../lib/reception/finance';
 import { calculateDiscountValues, PATIENT_DISCOUNT_REASONS } from '../../lib/discountService';
 import { format12h, formatCurrency, getStatusInfo, getTodayString } from '../../lib/utils';
-import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, SectionTitle, Sheet, Stat, palette } from './ui';
+import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, More, Page, Row, SectionTitle, Sheet, Stat, palette } from './ui';
 import { allDoctors, allStatuses, appointmentStatuses, doctorOptions, printReport, roomOptions } from './reception';
-import { MobileReceptionPowerCard } from './MobileReceptionPowerCard';
+import { MobileReceptionPowerCard, delayedPatients } from './MobileReceptionPowerCard';
 
 const nextStep = {
   pending: { status: 'confirmed', label: 'تأكيد الحجز', icon: 'checkmark-circle-outline' },
@@ -75,6 +75,7 @@ export function Dashboard({ router }) {
   const d = useDashboard({ allowWhatsAppFallback: true });
   const [filters, setFilters] = useState(false);
   const receipt = d.receiptModalItem;
+  const delayed = delayedPatients(d.filteredAppointments || []).length;
   const name = d.profile?.name_ar || d.profile?.name || '';
   function printReceipt() {
     return printReport({
@@ -103,13 +104,15 @@ export function Dashboard({ router }) {
                   onPress={() => d.handleQuickStatusUpdate(item, step.status, step.status === 'in_progress' ? item.assignedRoom || d.centerRooms[0]?.name : undefined)}
                 >{step.label}</Action>
               )}
-              <Row>
-                <Action compact icon="card-outline" onPress={() => d.handleOpenReceiptModal(item)}>{item.paid ? 'الإيصال' : 'تحصيل'}</Action>
-                <Action compact tone="whatsapp" icon="logo-whatsapp" onPress={() => d.handleSendWhatsAppManual(item)}>تذكير</Action>
-                {!item.followUpScheduled && item.status !== 'cancelled' && (
-                  <Action compact tone="whatsapp" icon="chatbubbles-outline" onPress={() => d.handleScheduleFollowUp(item)}>متابعة ٣ أيام</Action>
-                )}
-              </Row>
+              <Action compact icon="card-outline" onPress={() => d.handleOpenReceiptModal(item)}>{item.paid ? 'الإيصال' : 'تحصيل'}</Action>
+              <More>
+                <Row>
+                  <Action compact tone="whatsapp" icon="logo-whatsapp" onPress={() => d.handleSendWhatsAppManual(item)}>تذكير</Action>
+                  {!item.followUpScheduled && item.status !== 'cancelled' && (
+                    <Action compact tone="whatsapp" icon="chatbubbles-outline" onPress={() => d.handleScheduleFollowUp(item)}>متابعة ٣ أيام</Action>
+                  )}
+                </Row>
+              </More>
             </Visit>
           );
         }}
@@ -120,22 +123,22 @@ export function Dashboard({ router }) {
           <Copy style={styles.heroMuted}>
             {d.stats.total ? `${d.stats.total} موعد اليوم · ${d.stats.waiting} في الانتظار أو داخل الجلسة` : 'لا توجد مواعيد مسجلة اليوم بعد'}
           </Copy>
-          <Row style={styles.heroActions}>
-            <Action compact tone="light" icon="add-circle-outline" onPress={() => router.push('/appointments/new')}>حجز موعد</Action>
-            <Action compact tone="light" icon="person-add-outline" onPress={() => router.push('/patients/new')}>تسجيل مريض</Action>
-            <Action compact tone="light" icon="notifications-outline" onPress={() => router.push('/notifications')}>
-              {d.stats.pending ? `المعلقة (${d.stats.pending})` : 'المعلقة'}
-            </Action>
-          </Row>
+          {d.stats.pending ? (
+            <Row style={styles.heroActions}>
+              <Action compact tone="light" icon="notifications-outline" onPress={() => router.push('/notifications')}>{`المعلقة (${d.stats.pending})`}</Action>
+            </Row>
+          ) : null}
         </Hero>
-        <Row>
-          <Stat label="في الانتظار" value={d.stats.waiting} />
-          <Stat label="مكتملة" value={d.stats.completed} />
-          <Stat label="أجهزة قيد الاستخدام" value={d.activeDevicesInUse} />
-          <Stat label="قيمة حجوزات اليوم" value={formatCurrency(d.stats.income)} />
-        </Row>
         <Feedback message={d.toastMsg} />
-        <MobileReceptionPowerCard appointments={d.filteredAppointments || []} centerName={d.centerName} />
+        <More key={delayed ? 'late' : 'calm'} defaultOpen={delayed > 0} title={delayed ? `⚠️ ${delayed} في الانتظار من أكثر من ربع ساعة` : 'أرقام اليوم وأدوات الوردية'}>
+          <Row>
+            <Stat label="في الانتظار" value={d.stats.waiting} />
+            <Stat label="مكتملة" value={d.stats.completed} />
+            <Stat label="أجهزة قيد الاستخدام" value={d.activeDevicesInUse} />
+            <Stat label="قيمة حجوزات اليوم" value={formatCurrency(d.stats.income)} />
+          </Row>
+          <MobileReceptionPowerCard appointments={d.filteredAppointments || []} centerName={d.centerName} />
+        </More>
         <SectionTitle action={<Action compact tone="ghost" icon="options-outline" onPress={() => setFilters(true)}>{d.selectedDoctorFilter === 'all' ? 'الأخصائي' : 'أخصائي محدد'}</Action>}>طابور اليوم</SectionTitle>
         <Field placeholder="ابحث بالمريض أو الهاتف أو الأخصائي" value={d.searchQuery} onChange={d.setSearchQuery} />
         <Chips options={statusChips(d.stats)} value={d.statusFilter} onChange={d.setStatusFilter} />

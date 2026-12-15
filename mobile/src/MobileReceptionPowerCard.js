@@ -5,6 +5,17 @@ import { Action, Card, Copy, QrCode, Row, palette } from './ui';
 import { getPatientPortalUrl } from '../../lib/patientPortal';
 import { printReport } from './reception';
 
+// Patients checked in for 15 minutes or more who are still waiting.
+export function delayedPatients(appointments = []) {
+  const now = Date.now();
+  return appointments.filter((a) => {
+    const st = String(a.status || '').toLowerCase();
+    if (st !== 'waiting' && st !== 'arrived') return false;
+    const t = a.checkedInAt ? Date.parse(a.checkedInAt) : null;
+    return t && now - t >= 15 * 60000;
+  });
+}
+
 export function MobileReceptionPowerCard({ appointments = [], centerName = 'مركز شافي للعلاج الطبيعي' }) {
   const [selectedPatient, setSelectedPatient] = useState(null);
 
@@ -23,15 +34,7 @@ export function MobileReceptionPowerCard({ appointments = [], centerName = 'مر
     return totals;
   }, [appointments]);
 
-  const delayedWaiting = useMemo(() => {
-    const now = Date.now();
-    return appointments.filter((a) => {
-      const st = String(a.status || '').toLowerCase();
-      if (st !== 'waiting' && st !== 'arrived') return false;
-      const t = a.checkedInAt ? Date.parse(a.checkedInAt) : null;
-      return t && now - t >= 15 * 60000;
-    });
-  }, [appointments]);
+  const delayedWaiting = delayedPatients(appointments);
 
   const firstWithPatient = selectedPatient || appointments.find((a) => a.patientId);
   const portalUrl = getPatientPortalUrl(firstWithPatient?.patientId);

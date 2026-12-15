@@ -556,3 +556,14 @@ export function QrCode({ value, size = 200, style }) {
     </View>
   );
 }
+
+// Secondary actions and details stay folded until asked for.
+export function More({ title = 'المزيد', children, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <View style={{ gap: 10 }}>
+      <Action compact tone="ghost" icon={open ? 'chevron-up' : 'chevron-down'} onPress={() => setOpen(value => !value)}>{title}</Action>
+      {open ? children : null}
+    </View>
+  );
+}

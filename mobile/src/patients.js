@@ -12,7 +12,7 @@ import { PAYMENT_METHODS } from '../../lib/reception/finance';
 import { DEFAULT_TIME_SLOTS, FAMILY_RELATIONS, MARITAL_STATUSES, format12h, formatCurrency } from '../../lib/utils';
 import { DiscountFields } from './appointments';
 import { doctorOptions, packageOptions, roomOptions } from './reception';
-import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, QrCode, Row, Sheet, TimeField, Toggle, palette } from './ui';
+import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, More, Page, QrCode, Row, Sheet, TimeField, Toggle, palette } from './ui';
 
 const withoutPackage = { id: '', label: 'بدون باقة — جلسات منفردة' };
 const maritalOptions = [{ id: '', label: 'غير محدد' }, ...MARITAL_STATUSES];
@@ -284,12 +284,15 @@ export function PatientCard({ item, router, onPackage, onDeduct, onQr, onInfo })
       ) : null}
       <Row style={styles.patientActions}>
         <Action compact tone="primary" icon="calendar-outline" onPress={() => router.push('/appointments/new', { patientId: item.id })}>حجز جلسة</Action>
-        {onQr && <Action compact icon="qr-code-outline" onPress={() => onQr(item)}>QR البوابة</Action>}
         {info.remaining > 0 && <Action compact tone="success" icon="checkmark-done-outline" onPress={() => onDeduct(item)}>حضور جلسة باقة</Action>}
-        <Action compact icon="layers-outline" onPress={() => onPackage(item)}>{info.packageName ? 'تغيير الباقة' : 'تفعيل باقة'}</Action>
-        {onInfo && <Action compact icon="person-outline" onPress={() => onInfo(item)}>البيانات الشخصية</Action>}
-        <Action compact icon="fitness-outline" onPress={() => router.push('/exercises', { patientId: item.id, name: info.name, phone: info.phone, diagnosis: item.diagnosis })}>برنامج منزلي</Action>
       </Row>
+      <More>
+        <Row style={styles.patientActions}>
+          <Action compact icon="layers-outline" onPress={() => onPackage(item)}>{info.packageName ? 'تغيير الباقة' : 'تفعيل باقة'}</Action>
+          {onInfo && <Action compact icon="person-outline" onPress={() => onInfo(item)}>البيانات الشخصية</Action>}
+          <Action compact icon="fitness-outline" onPress={() => router.push('/exercises', { patientId: item.id, name: info.name, phone: info.phone, diagnosis: item.diagnosis })}>برنامج منزلي</Action>
+        </Row>
+      </More>
     </Card>
   );
 }

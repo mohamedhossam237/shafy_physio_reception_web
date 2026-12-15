@@ -12,7 +12,8 @@ import { Exercises } from './exercises';
 import { Nutrition } from './nutrition';
 import { useBookingAlerts } from './notifications';
 import { Splash } from './splash';
-import { checkForAppUpdate } from './updates';import {
+import { APP_VERSION, checkForAppUpdate } from './updates';
+import {
   Action, Avatar, Card, Copy, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, SectionTitle, Sheet, Tile, palette,
 } from './ui';
 
@@ -108,7 +109,7 @@ function Login({ router }) {
           <Copy kind="muted" style={styles.secureText}>اتصال آمن بحساب مركزك على شافي</Copy>
         </Row>
       </Card>
-      <Copy kind="muted" style={styles.loginFooter}>شافي · بوابة الاستقبال · الإصدار 1.0.0</Copy>
+      <Copy kind="muted" style={styles.loginFooter}>شافي · بوابة الاستقبال · الإصدار {APP_VERSION}</Copy>
     </ScrollView>
   );
 }

@@ -5,7 +5,7 @@ import { useTreasury } from '../../lib/reception/useTreasury';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, PAYMENT_METHODS } from '../../lib/reception/finance';
 import { format12h, formatCurrency } from '../../lib/utils';
 import { doctorOptions, printReport } from './reception';
-import { Action, Badge, Card, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Page, Row, Sheet, Stat, palette } from './ui';
+import { Action, Badge, Card, Choose, Copy, DateField, Detail, Empty, Feedback, Field, More, Page, Row, Sheet, Stat, palette } from './ui';
 
 const roles = [
   { id: 'compliant', label: 'ملتزم' },
@@ -170,7 +170,11 @@ export function Treasury() {
           </Row>
         </Card>
         <Row>
-          {totals.map(([label, amount]) => <Stat key={label} label={label} value={formatCurrency(amount)} />)}
+          {totals.slice(0, 3).map(([label, amount]) => <Stat key={label} label={label} value={formatCurrency(amount)} />)}
+        </Row>
+        <More title="تفاصيل الدخل وطرق الدفع">
+        <Row>
+          {totals.slice(3).map(([label, amount]) => <Stat key={label} label={label} value={formatCurrency(amount)} />)}
         </Row>
         <Card>
           <Detail label="النقد الوارد" value={formatCurrency(t.summary.cashIncome)} />
@@ -179,6 +183,7 @@ export function Treasury() {
           <Detail label="البطاقات" value={formatCurrency(t.summary.cardTotal)} />
           <Detail label="المحافظ الإلكترونية" value={formatCurrency(t.summary.walletTotal)} />
         </Card>
+        </More>
         <Choose label="نوع الحركة" value={t.activeTab} options={transactions} onChange={t.setActiveTab} />
         <Field placeholder="بحث بالبيان أو الدافع أو رقم الإيصال" value={t.searchQuery} onChange={t.setSearchQuery} />
       </Page>
