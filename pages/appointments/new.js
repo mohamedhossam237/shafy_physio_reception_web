@@ -9,7 +9,7 @@ import { DictationLabel } from '@/components/common/VoiceDictation';
 import BookingDictationCard from '@/components/reception/BookingDictationCard';
 
 const sectionTitle = { fontSize: '1.02rem', fontWeight: 900, color: '#0f172a', margin: 0 };
-const sectionHead = { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' };
+const sectionHead = { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' };
 
 function Chip({ active, onClick, children, color = '#7c3aed', disabled = false }) {
   return (
@@ -112,7 +112,7 @@ export default function BookNewAppointmentPage() {
     <ReceptionLayout title="حجز جلسة علاج طبيعي" subtitle="اسم المريض، الموعد، والدفع — وخلاص">
       <form
         onSubmit={handleSubmit}
-        style={{ display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '820px', margin: '0 auto' }}
+        style={{ display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '900px', margin: '0 auto' }}
       >
         {errorMsg && (
           <div
@@ -133,15 +133,15 @@ export default function BookNewAppointmentPage() {
         <BookingDictationCard onApply={applyBookingDictation} parsing={dictationParsing} error={dictationError} />
 
         {/* 1. المريض */}
-        <div className="glass-panel" style={{ padding: '22px' }}>
+        <div className="glass-panel" style={{ padding: '18px' }}>
           <div style={sectionHead}>
-            <User size={20} color="#7c3aed" />
+            <User size={19} color="#7c3aed" />
             <h3 style={sectionTitle}>1. المريض</h3>
           </div>
 
-          <div style={{ position: 'relative', marginBottom: '14px' }}>
+          <div style={{ position: 'relative', marginBottom: '12px' }}>
             <Search
-              size={18}
+              size={17}
               color="#94a3b8"
               style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)' }}
             />
@@ -151,7 +151,7 @@ export default function BookNewAppointmentPage() {
               placeholder="ابحث عن مريض مسجل بالاسم أو الهاتف..."
               value={patientSearch}
               onChange={(e) => setPatientSearch(e.target.value)}
-              style={{ paddingRight: '42px', background: '#f8fafc' }}
+              style={{ paddingRight: '40px', background: '#f8fafc' }}
             />
             {matchingPatients.length > 0 && (
               <div
@@ -176,7 +176,7 @@ export default function BookNewAppointmentPage() {
                     onClick={() => handleSelectExistingPatient(p)}
                     style={{
                       width: '100%',
-                      padding: '11px 16px',
+                      padding: '10px 16px',
                       border: 'none',
                       borderBottom: '1px solid #f1f5f9',
                       background: '#ffffff',
@@ -199,8 +199,8 @@ export default function BookNewAppointmentPage() {
             )}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
-            <div className="form-group">
+          <div className="booking-grid">
+            <div className="form-group span2">
               <DictationLabel
                 value={patientName}
                 onChange={(next) => {
@@ -213,7 +213,6 @@ export default function BookNewAppointmentPage() {
               <input
                 type="text"
                 className="form-input"
-                placeholder="الاسم"
                 value={patientName}
                 onChange={(e) => {
                   setPatientName(e.target.value);
@@ -222,22 +221,13 @@ export default function BookNewAppointmentPage() {
                 required
               />
             </div>
-
             <div className="form-group">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label className="form-label">رقم الهاتف (واتساب)</label>
+                <label className="form-label">الهاتف (واتساب)</label>
                 <button
                   type="button"
                   onClick={generateRandomPhoneId}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#7c3aed',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                  }}
+                  style={{ background: 'none', border: 'none', color: '#7c3aed', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}
                 >
                   بدون هاتف
                 </button>
@@ -251,9 +241,6 @@ export default function BookNewAppointmentPage() {
                 style={{ direction: 'ltr', textAlign: 'right' }}
               />
             </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '12px' }}>
             <div className="form-group">
               <label className="form-label">السن</label>
               <input type="number" min="0" max="120" className="form-input" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} />
@@ -279,32 +266,26 @@ export default function BookNewAppointmentPage() {
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="form-group" style={{ marginTop: '12px' }}>
-            <label className="form-label">العنوان</label>
-            <input type="text" className="form-input" value={patientAddress} onChange={(e) => setPatientAddress(e.target.value)} />
-          </div>
-
-          <details style={{ marginTop: '12px' }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: '0.84rem', color: '#64748b' }}>
-              التشخيص / الشكوى (اختياري)
-            </summary>
-            <div className="form-group" style={{ marginTop: '10px' }}>
+            <div className="form-group span2">
+              <label className="form-label">العنوان</label>
+              <input type="text" className="form-input" value={patientAddress} onChange={(e) => setPatientAddress(e.target.value)} />
+            </div>
+            <div className="form-group span2">
+              <label className="form-label">التشخيص / الشكوى (اختياري)</label>
               <input type="text" className="form-input" value={diagnosisOrReason} onChange={(e) => setDiagnosisOrReason(e.target.value)} />
             </div>
-          </details>
+          </div>
         </div>
 
         {/* 2. الموعد */}
-        <div className="glass-panel" style={{ padding: '22px' }}>
+        <div className="glass-panel" style={{ padding: '18px' }}>
           <div style={sectionHead}>
-            <Calendar size={20} color="#4f46e5" />
+            <Calendar size={19} color="#4f46e5" />
             <h3 style={sectionTitle}>2. الأخصائي والموعد</h3>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px', marginBottom: '14px' }}>
-            <div className="form-group">
+          <div className="booking-grid" style={{ marginBottom: '12px' }}>
+            <div className="form-group span2">
               <label className="form-label">الأخصائي *</label>
               <select className="form-input" value={selectedDoctorId} onChange={(e) => handleSelectDoctor(e.target.value)}>
                 {centerDoctors.map((d) => (
@@ -314,13 +295,13 @@ export default function BookNewAppointmentPage() {
                 ))}
               </select>
             </div>
-            <div className="form-group">
+            <div className="form-group span2">
               <label className="form-label">التاريخ *</label>
               <input type="date" className="form-input" value={date} onChange={(e) => setDate(e.target.value)} required />
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {DEFAULT_TIME_SLOTS.map((slot) => {
               const isBooked = bookedSlots.includes(slot);
               return (
@@ -334,9 +315,9 @@ export default function BookNewAppointmentPage() {
         </div>
 
         {/* 3. الدفع */}
-        <div className="glass-panel" style={{ padding: '22px' }}>
+        <div className="glass-panel" style={{ padding: '18px' }}>
           <div style={sectionHead}>
-            <DollarSign size={20} color="#059669" />
+            <DollarSign size={19} color="#059669" />
             <h3 style={sectionTitle}>3. الجلسة والدفع</h3>
           </div>
 
@@ -347,8 +328,8 @@ export default function BookNewAppointmentPage() {
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: '8px',
-              padding: '14px 16px',
-              borderRadius: '14px',
+              padding: '11px 14px',
+              borderRadius: '12px',
               background: '#f0fdfa',
               border: '1px solid #99f6e4',
             }}
@@ -358,24 +339,20 @@ export default function BookNewAppointmentPage() {
           </div>
 
           {extras.length > 0 && (
-            <div style={{ marginTop: '14px' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#64748b', marginBottom: '8px' }}>
-                خدمات إضافية (لو محتاجة)
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {extras.map((srv) => {
-                  const on = extraServiceIds.includes(srv.id);
-                  return (
-                    <Chip key={srv.id} active={on} color="#0d9488" onClick={() => toggleExtraService(srv)}>
-                      {on ? '✓ ' : <Plus size={12} style={{ verticalAlign: 'middle' }} />} {srv.name} • {formatCurrency(srv.price)}
-                    </Chip>
-                  );
-                })}
-              </div>
+            <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#64748b' }}>خدمات إضافية:</span>
+              {extras.map((srv) => {
+                const on = extraServiceIds.includes(srv.id);
+                return (
+                  <Chip key={srv.id} active={on} color="#0d9488" onClick={() => toggleExtraService(srv)}>
+                    {on ? '✓ ' : <Plus size={12} style={{ verticalAlign: 'middle' }} />} {srv.name} • {formatCurrency(srv.price)}
+                  </Chip>
+                );
+              })}
             </div>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '12px', alignItems: 'center' }}>
             <Chip active={paymentStatus === 'paid'} color="#059669" onClick={() => setPaymentStatus('paid')}>تم الدفع</Chip>
             <Chip active={paymentStatus === 'unpaid'} color="#d97706" onClick={() => setPaymentStatus('unpaid')}>يدفع بعد الجلسة</Chip>
             {paymentStatus === 'paid' && (
@@ -383,7 +360,7 @@ export default function BookNewAppointmentPage() {
                 className="form-input"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                style={{ width: 'auto', minWidth: '150px', marginRight: 'auto' }}
+                style={{ width: 'auto', minWidth: '140px' }}
               >
                 <option value="cash">نقدي</option>
                 <option value="instapay">إنستا باي</option>
@@ -391,120 +368,101 @@ export default function BookNewAppointmentPage() {
                 <option value="wallet">محفظة إلكترونية</option>
               </select>
             )}
-          </div>
-
-          <div
-            style={{
-              marginTop: '16px',
-              padding: '12px 16px',
-              borderRadius: '14px',
-              background: hasDiscount ? '#f0fdf4' : '#f8fafc',
-              border: hasDiscount ? '1.5px solid #86efac' : '1px dashed #cbd5e1',
-            }}
-          >
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 800, fontSize: '0.88rem', color: '#334155', cursor: 'pointer' }}>
-              <input type="checkbox" checked={hasDiscount} onChange={(e) => setHasDiscount(e.target.checked)} style={{ width: '17px', height: '17px', accentColor: '#16a34a' }} />
-              <Tag size={17} color={hasDiscount ? '#16a34a' : '#64748b'} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, fontSize: '0.84rem', color: '#334155', cursor: 'pointer', marginRight: 'auto' }}>
+              <input type="checkbox" checked={hasDiscount} onChange={(e) => setHasDiscount(e.target.checked)} style={{ width: '16px', height: '16px', accentColor: '#16a34a' }} />
+              <Tag size={16} color={hasDiscount ? '#16a34a' : '#64748b'} />
               <span>خصم للمريض</span>
             </label>
-
-            {hasDiscount && (
-              <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <Chip active={discountType === 'fixed'} color="#059669" onClick={() => setDiscountType('fixed')}>مبلغ (ج.م)</Chip>
-                  <Chip active={discountType === 'percentage'} color="#059669" onClick={() => setDiscountType('percentage')}>نسبة (%)</Chip>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-                  <div className="form-group">
-                    <label className="form-label">{discountType === 'percentage' ? 'نسبة الخصم %' : 'قيمة الخصم'}</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max={discountType === 'percentage' ? 100 : totalBeforeDiscount}
-                      className="form-input"
-                      value={discountValue}
-                      onChange={(e) => setDiscountValue(e.target.value)}
-                      style={{ fontWeight: 900, color: '#059669' }}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">السبب</label>
-                    <select className="form-input" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}>
-                      {PATIENT_DISCOUNT_REASONS.map((r, i) => (
-                        <option key={i} value={r}>{r}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                {discountReason === 'بند مخصص آخر' && (
-                  <input
-                    type="text"
-                    required
-                    placeholder="اكتب سبب الخصم"
-                    className="form-input"
-                    value={customDiscountReason}
-                    onChange={(e) => setCustomDiscountReason(e.target.value)}
-                  />
-                )}
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="المفوّض بالخصم (اختياري)"
-                  value={discountAuthorizedBy}
-                  onChange={(e) => setDiscountAuthorizedBy(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="ملاحظات (اختياري)"
-                  value={discountNotes}
-                  onChange={(e) => setDiscountNotes(e.target.value)}
-                />
-                <div style={{ fontSize: '0.84rem', color: '#059669', fontWeight: 800 }}>
-                  خصم: -{formatCurrency(discountCalc.discountAmount)} ({discountCalc.ratePercent}%)
-                </div>
-              </div>
-            )}
           </div>
 
-          <div
-            style={{
-              marginTop: '16px',
-              padding: '14px 18px',
-              borderRadius: '14px',
-              background: '#f0fdf4',
-              border: '1px solid #86efac',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 800, color: '#166534', fontSize: '0.86rem', cursor: 'pointer' }}>
-              <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} />
-              <MessageCircle size={17} color="#16a34a" />
-              <span>تأكيد الموعد على واتساب</span>
-            </label>
-            <div style={{ fontSize: '1.12rem', fontWeight: 900, color: '#065f46' }}>
+          {hasDiscount && (
+            <div style={{ marginTop: '12px', padding: '12px', borderRadius: '12px', background: '#f0fdf4', border: '1.5px solid #86efac' }}>
+              <div className="booking-grid">
+                <div className="form-group">
+                  <label className="form-label">نوع الخصم</label>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <Chip active={discountType === 'fixed'} color="#059669" onClick={() => setDiscountType('fixed')}>مبلغ</Chip>
+                    <Chip active={discountType === 'percentage'} color="#059669" onClick={() => setDiscountType('percentage')}>نسبة %</Chip>
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">{discountType === 'percentage' ? 'نسبة الخصم %' : 'قيمة الخصم'}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={discountType === 'percentage' ? 100 : totalBeforeDiscount}
+                    className="form-input"
+                    value={discountValue}
+                    onChange={(e) => setDiscountValue(e.target.value)}
+                    style={{ fontWeight: 900, color: '#059669' }}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">السبب</label>
+                  <select className="form-input" value={discountReason} onChange={(e) => setDiscountReason(e.target.value)}>
+                    {PATIENT_DISCOUNT_REASONS.map((r, i) => (
+                      <option key={i} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">المفوّض بالخصم</label>
+                  <input type="text" className="form-input" value={discountAuthorizedBy} onChange={(e) => setDiscountAuthorizedBy(e.target.value)} />
+                </div>
+                {discountReason === 'بند مخصص آخر' && (
+                  <div className="form-group span2">
+                    <label className="form-label">اكتب سبب الخصم *</label>
+                    <input type="text" required className="form-input" value={customDiscountReason} onChange={(e) => setCustomDiscountReason(e.target.value)} />
+                  </div>
+                )}
+                <div className="form-group span2">
+                  <label className="form-label">ملاحظات الخصم</label>
+                  <input type="text" className="form-input" value={discountNotes} onChange={(e) => setDiscountNotes(e.target.value)} />
+                </div>
+              </div>
+              <div style={{ fontSize: '0.84rem', color: '#059669', fontWeight: 800, marginTop: '6px' }}>
+                خصم: -{formatCurrency(discountCalc.discountAmount)} ({discountCalc.ratePercent}%)
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* الإجمالي + الحفظ */}
+        <div
+          className="glass-panel"
+          style={{
+            padding: '14px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#065f46' }}>
               الإجمالي: {formatCurrency(finalPayable)}
               {Number(extraCost) > 0 && (
-                <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: 700, marginRight: '8px' }}>
+                <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700, marginRight: '8px' }}>
                   (جلسة + إضافات {formatCurrency(Number(extraCost))})
                 </span>
               )}
             </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, color: '#166534', fontSize: '0.8rem', cursor: 'pointer', marginTop: '4px' }}>
+              <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} />
+              <MessageCircle size={15} color="#16a34a" />
+              <span>تأكيد الموعد على واتساب</span>
+            </label>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <button type="button" className="btn btn-outline" onClick={() => router.back()} disabled={saving}>
-            إلغاء
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={saving} style={{ padding: '13px 28px', fontSize: '0.96rem' }}>
-            <CalendarPlus size={18} />
-            <span>{saving ? 'جاري الحفظ...' : 'تأكيد الحجز'}</span>
-          </button>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button type="button" className="btn btn-outline" onClick={() => router.back()} disabled={saving}>
+              إلغاء
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={saving} style={{ padding: '12px 26px', fontSize: '0.95rem' }}>
+              <CalendarPlus size={18} />
+              <span>{saving ? 'جاري الحفظ...' : 'تأكيد الحجز'}</span>
+            </button>
+          </div>
         </div>
       </form>
     </ReceptionLayout>
