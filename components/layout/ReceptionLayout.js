@@ -26,6 +26,7 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
+import InstallAppButton from '@/components/common/InstallAppButton';
 import SidebarNav from './SidebarNav';
 
 // New booking and new patient live in the header buttons.
@@ -133,6 +134,8 @@ export default function ReceptionLayout({ children, title }) {
         </div>
 
         <SidebarNav groups={visibleGroups} pathname={router.pathname} onNavigate={() => setMobileOpen(false)} />
+
+        <InstallAppButton />
 
         <div className="side-footer">
           <div className="side-avatar">{(profile?.name_ar || profile?.name || 'م')[0]}</div>

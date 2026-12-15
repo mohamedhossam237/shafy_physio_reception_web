@@ -1,3 +1,4 @@
+import '@/components/common/InstallAppButton';
 import { CenterNutritionProvider } from '@/lib/centerNutrition';
 import '@/styles/globals.css';
 import Head from 'next/head';
