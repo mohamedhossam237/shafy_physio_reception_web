@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { formatCurrency } from '../../lib/utils';
-import { Action, Card, Copy, Row, palette } from './ui';
+import { Action, Card, Copy, QrCode, Row, palette } from './ui';
+import { getPatientPortalUrl } from '../../lib/patientPortal';
 import { printReport } from './reception';
-
-const PORTAL_BASE_URL = 'https://shafyphysioreceptionweb.vercel.app';
 
 export function MobileReceptionPowerCard({ appointments = [], centerName = 'مركز شافي للعلاج الطبيعي' }) {
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -35,12 +34,7 @@ export function MobileReceptionPowerCard({ appointments = [], centerName = 'مر
   }, [appointments]);
 
   const firstWithPatient = selectedPatient || appointments.find((a) => a.patientId);
-  const portalUrl = firstWithPatient?.patientId
-    ? `${PORTAL_BASE_URL}/patient-portal/${firstWithPatient.patientId}`
-    : '';
-  const qrUrl = portalUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(portalUrl)}`
-    : '';
+  const portalUrl = getPatientPortalUrl(firstWithPatient?.patientId);
 
   const handlePrintShiftCloseout = () => {
     printReport({
@@ -100,9 +94,9 @@ export function MobileReceptionPowerCard({ appointments = [], centerName = 'مر
         )}
       </Row>
 
-      {selectedPatient && qrUrl ? (
+      {selectedPatient && portalUrl ? (
         <View style={styles.qrBox}>
-          <Image source={{ uri: qrUrl }} style={styles.qrImg} />
+          <QrCode value={portalUrl} size={150} />
           <Copy kind="label" style={{ textAlign: 'center', marginTop: 6 }}>
             بوابة التمارين المنزلية: {selectedPatient.patientName || 'المريض'}
           </Copy>
@@ -137,5 +131,4 @@ const styles = StyleSheet.create({
   cashTotal: { color: '#4c1d95', fontSize: 15 },
   actionsRow: { flexWrap: 'wrap', gap: 8 },
   qrBox: { alignItems: 'center', padding: 12, backgroundColor: '#f8fafc', borderRadius: 14, gap: 8 },
-  qrImg: { width: 150, height: 150, borderRadius: 10 },
 });

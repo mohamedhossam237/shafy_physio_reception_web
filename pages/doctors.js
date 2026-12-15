@@ -1,81 +1,20 @@
-import React, { useState } from 'react';
+import React from 'react';
 import ReceptionLayout from '@/components/layout/ReceptionLayout';
-import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import {
-  Stethoscope,
-  DoorOpen,
-  Cpu,
-  CalendarPlus,
-  CheckCircle2,
-  UserCheck,
-  Power,
-} from 'lucide-react';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { Stethoscope, DoorOpen, Cpu, CalendarPlus, CheckCircle2, UserCheck, Power } from 'lucide-react';
+import { useTeam } from '@/lib/reception/useTeam';
 
 export default function ReceptionDoctorsRoomsDevicesPage() {
-  const { centerId, centerDoctors, centerRooms, centerDevices, refreshCenterData } = useAuth();
-  const [localCheckedIn, setLocalCheckedIn] = useState({});
-  const [localDeviceStatus, setLocalDeviceStatus] = useState({});
-  const [toastMsg, setToastMsg] = useState('');
-
-  const showToast = (msg) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
-  };
-
-  const handleToggleDoctorAttendance = async (docItem) => {
-    const docId = docItem.uid || docItem.id;
-    const currentStatus =
-      localCheckedIn[docId] !== undefined
-        ? localCheckedIn[docId]
-        : docItem.isCheckedIn === true || docItem.attendanceStatus === 'checked_in';
-    const nextStatus = !currentStatus;
-
-    setLocalCheckedIn((prev) => ({ ...prev, [docId]: nextStatus }));
-    try {
-      const updates = {
-        isCheckedIn: nextStatus,
-        attendanceStatus: nextStatus ? 'checked_in' : 'checked_out',
-        lastAttendanceUpdateAt: serverTimestamp(),
-      };
-      await updateDoc(doc(db, 'physiotherapists', docId), updates).catch(() => {});
-      await updateDoc(doc(db, 'doctors', docId), updates).catch(() => {});
-      showToast(
-        nextStatus
-          ? `تم تسجيل حضور "${docItem.name_ar || docItem.name}" بالمركز`
-          : `تم تسجيل انصراف "${docItem.name_ar || docItem.name}"`
-      );
-      refreshCenterData?.();
-    } catch (_) {}
-  };
-
-  const handleToggleDeviceStatus = async (dev) => {
-    const currentInUse =
-      localDeviceStatus[dev.id] !== undefined
-        ? localDeviceStatus[dev.id] === 'in_use'
-        : dev.status === 'in_use';
-    const nextStatus = currentInUse ? 'available' : 'in_use';
-    setLocalDeviceStatus((prev) => ({ ...prev, [dev.id]: nextStatus }));
-
-    try {
-      if (centerId) {
-        const updatedDevices = centerDevices.map((d) =>
-          d.id === dev.id ? { ...d, status: nextStatus } : d
-        );
-        await updateDoc(doc(db, 'physio_centers', centerId), {
-          devices: updatedDevices,
-          updatedAt: serverTimestamp(),
-        }).catch(() => {});
-      }
-      showToast(
-        nextStatus === 'in_use'
-          ? `تم تحويل حالة "${dev.name}" إلى: قيد التشغيل في جلسة`
-          : `تم إخلاء "${dev.name}" وتحويله إلى: متاح`
-      );
-    } catch (_) {}
-  };
+  const {
+    centerDoctors,
+    centerRooms,
+    centerDevices,
+    localCheckedIn,
+    localDeviceStatus,
+    toastMsg,
+    handleToggleDoctorAttendance,
+    handleToggleDeviceStatus,
+  } = useTeam();
 
   return (
     <ReceptionLayout

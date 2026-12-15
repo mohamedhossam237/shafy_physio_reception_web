@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Image, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Image, Linking, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../../context/AuthContext';
 import { useLogin } from '../../lib/reception/useLogin';
@@ -11,7 +11,8 @@ import { DailyReport, Treasury, Team } from './operations';
 import { Exercises } from './exercises';
 import { Nutrition } from './nutrition';
 import { useBookingAlerts } from './notifications';
-import { Splash } from './splash';import {
+import { Splash } from './splash';
+import { checkForAppUpdate } from './updates';import {
   Action, Avatar, Card, Copy, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, SectionTitle, Sheet, Tile, palette,
 } from './ui';
 
@@ -125,6 +126,16 @@ function Reception() {
   const [stack, setStack] = useState([homeRoute]);
   const [menu, setMenu] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [update, setUpdate] = useState(null);
+  useEffect(() => {
+    let active = true;
+    checkForAppUpdate().then(found => { if (active) setUpdate(found); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const openUpdate = useCallback(() => {
+    if (!update?.url) return;
+    Linking.openURL(update.url).catch(() => notify('تعذّر فتح رابط التحديث. حاول مرة أخرى.'));
+  }, [update]);
   const route = stack[stack.length - 1];
   const selected = byPath[route.path] || sections[0];
   const hasBack = stack.length > 1;
@@ -188,6 +199,9 @@ function Reception() {
           <Copy kind="heading" style={styles.headingText}>{selected.label}</Copy>
           <Copy kind="muted" style={styles.headingSub}>{centerName}</Copy>
         </View>
+        {update && (
+          <IconButton icon="cloud-download-outline" label={"تحديث التطبيق إلى " + update.version} onPress={openUpdate} />
+        )}
         <IconButton
           icon={alerts.unread ? 'notifications' : 'notifications-outline'}
           label={alerts.unread ? `التنبيهات، ${alerts.unread} جديد` : 'التنبيهات'}
@@ -235,6 +249,9 @@ function Reception() {
       {menu && (
         <Sheet title="أقسام شافي" close={() => setMenu(false)}>
           <Page>
+            {update && (
+              <Action tone="primary" icon="cloud-download-outline" onPress={openUpdate}>تحديث التطبيق إلى الإصدار {update.version}</Action>
+            )}
             <Card>
               <Row style={styles.profileRow}>
                 <Avatar name={staffName} size={52} />

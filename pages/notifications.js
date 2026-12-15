@@ -1,115 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React from 'react';
 import ReceptionLayout from '@/components/layout/ReceptionLayout';
-import { useAuth } from '@/context/AuthContext';
-import {
-  Bell,
-  Clock,
-  CheckCircle2,
-  MessageCircle,
-  Inbox,
-} from 'lucide-react';
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  doc,
-  updateDoc,
-  serverTimestamp,
-  limit,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { Clock, CheckCircle2, Inbox } from 'lucide-react';
 import { format12h, getStatusInfo } from '@/lib/utils';
-import { sendOrOpenWhatsAppNotification } from '@/lib/wapilot';
+import { useNotifications } from '@/lib/reception/useNotifications';
 
 export default function ReceptionNotificationsPage() {
-  const { user, profile, centerId, centerName, centerDoctors } = useAuth();
-  const [activeTab, setActiveTab] = useState('pending');
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [toastMsg, setToastMsg] = useState('');
-
-  const showToast = (msg) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
-  };
-
-  const loadNotifications = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const map = new Map();
-      if (centerId) {
-        const [snapC1, snapC2] = await Promise.all([
-          getDocs(query(collection(db, 'appointments'), where('centerId', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, 'appointments'), where('center_id', '==', centerId), limit(100))).catch(() => ({ docs: [] })),
-        ]);
-        [...snapC1.docs, ...snapC2.docs].forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
-      }
-
-      const docIds = centerDoctors.map((d) => d.uid || d.id).filter(Boolean);
-      for (const dId of docIds.slice(0, 10)) {
-        const snapD = await getDocs(
-          query(collection(db, 'appointments'), where('doctorId', '==', dId), limit(60))
-        ).catch(() => ({ docs: [] }));
-        snapD.docs.forEach((d) => {
-          if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
-        });
-      }
-
-      const list = Array.from(map.values())
-        .filter((a) => {
-          if (!centerId) return true;
-          if (a.centerId && a.centerId !== centerId) return false;
-          if (a.center_id && a.center_id !== centerId) return false;
-          if (a.clinicId && a.clinicId !== centerId) return false;
-          const matchesCenter = a.centerId === centerId || a.center_id === centerId || a.clinicId === centerId;
-          const matchesDoc = docIds.length > 0 && (docIds.includes(a.doctorId) || docIds.includes(a.doctorUID));
-          return matchesCenter || matchesDoc;
-        })
-        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-      setNotifications(list);
-    } catch (err) {
-      console.error('Error loading notifications:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadNotifications();
-  }, [user, centerId, centerDoctors.length]);
-
-  const pendingList = useMemo(
-    () => notifications.filter((n) => !n.status || n.status === 'pending'),
-    [notifications]
-  );
-
-  const displayed = activeTab === 'pending' ? pendingList : notifications;
-
-  const handleConfirmBooking = async (item) => {
-    try {
-      const updates = {
-        status: 'confirmed',
-        confirmedByReceptionist: profile?.name_ar || profile?.name || 'موظف الاستقبال',
-        updatedAt: serverTimestamp(),
-      };
-      await updateDoc(doc(db, 'appointments', item.id), updates).catch(() => {});
-      await updateDoc(doc(db, 'sessions', item.id), updates).catch(() => {});
-
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === item.id ? { ...n, ...updates } : n))
-      );
-      showToast(`تم تأكيد حجز المريض "${item.patientName}" وإشعار الأخصائي`);
-
-      if (item.patientPhone || item.patientMobile) {
-        const msg = `مرحباً ${item.patientName}، تم تأكيد حجز موعدك في ${centerName} بتاريخ ${item.date} الساعة ${format12h(item.time)} مع ${item.doctorName || 'الأخصائي المعالج'}.`;
-        sendOrOpenWhatsAppNotification(item.patientPhone || item.patientMobile, msg, false).catch(
-          () => {}
-        );
-      }
-    } catch (_) {}
-  };
+  const {
+    activeTab,
+    setActiveTab,
+    notifications,
+    loading,
+    toastMsg,
+    pendingList,
+    displayed,
+    handleConfirmBooking,
+  } = useNotifications();
 
   return (
     <ReceptionLayout

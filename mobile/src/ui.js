@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, Modal, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, View,
@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { format12h, getTodayString } from '../../lib/utils';
+import { getQrMatrix } from '../../lib/patientPortal';
 
 export const palette = {
   background: '#f4f2f9', surface: '#ffffff', ink: '#1e1932', muted: '#645e76',
@@ -535,3 +536,23 @@ const styles = StyleSheet.create({
   detail: { justifyContent: 'space-between' },
   detailValue: { flexShrink: 1, maxWidth: '65%' },
 });
+
+// Crisp QR code drawn with plain views (no native module, no external service).
+export function QrCode({ value, size = 200, style }) {
+  const matrix = useMemo(() => (value ? getQrMatrix(value) : []), [value]);
+  if (!matrix.length) return null;
+  const n = matrix.length;
+  const cell = Math.max(1, Math.floor(size / (n + 2)));
+  const dim = cell * (n + 2); // one-module quiet zone on each side
+  return (
+    <View style={[{ width: dim, height: dim, padding: cell, backgroundColor: '#fff', borderRadius: 10 }, style]}>
+      {matrix.map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row' }}>
+          {row.map((on, c) => (
+            <View key={c} style={{ width: cell, height: cell, backgroundColor: on ? '#000' : '#fff' }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}

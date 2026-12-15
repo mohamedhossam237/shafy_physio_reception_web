@@ -21,6 +21,7 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { getPatientPortalUrl, getQrDataUrl } from '@/lib/patientPortal';
 import { useToast } from '@/components/common/ToastProvider';
 
 function print80mmThermalReceipt({ centerName, patientName, amount, paymentMethod, serviceName, receptionistName }) {
@@ -145,13 +146,19 @@ export default function ReceptionLiveOpsSuite({
   }, [patients]);
 
   const qrPatient = patients.find((p) => p.id === selectedQrPatientId);
-  const portalUrl =
-    typeof window !== 'undefined' && selectedQrPatientId
-      ? `${window.location.origin}/patient-portal/${selectedQrPatientId}`
-      : `/patient-portal/${selectedQrPatientId}`;
-  const qrSrc = selectedQrPatientId
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(portalUrl)}`
-    : '';
+  const portalUrl = getPatientPortalUrl(selectedQrPatientId);
+  const [qrSrc, setQrSrc] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    if (!portalUrl) {
+      setQrSrc('');
+      return undefined;
+    }
+    getQrDataUrl(portalUrl)
+      .then((url) => { if (!cancelled) setQrSrc(url); })
+      .catch(() => { if (!cancelled) setQrSrc(''); });
+    return () => { cancelled = true; };
+  }, [portalUrl]);
 
   const TABS = [
     { id: 'queue', label: 'طابور Check-In الحي', icon: UserCheck },

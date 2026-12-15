@@ -25,6 +25,7 @@
     "expo-sharing": "~58.0.24",
     "expo-speech-recognition": "^58.2.0",
     "firebase": "13.1.0",
+    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1"

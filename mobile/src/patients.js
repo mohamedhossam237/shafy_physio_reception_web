@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Alert, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
 import { openWhatsApp } from '../../lib/receptionPlatform';
+import { PATIENT_PORTAL_BASE_URL, getPatientPortalUrl, getQrSvg } from '../../lib/patientPortal';
 import { normalizePhoneForWhatsApp } from '../../lib/wapilot';
 import { useBooking } from '../../lib/reception/useBooking';
 import { usePatients } from '../../lib/reception/usePatients';
@@ -11,7 +12,7 @@ import { PAYMENT_METHODS } from '../../lib/reception/finance';
 import { DEFAULT_TIME_SLOTS, FAMILY_RELATIONS, MARITAL_STATUSES, format12h, formatCurrency } from '../../lib/utils';
 import { DiscountFields } from './appointments';
 import { doctorOptions, packageOptions, roomOptions } from './reception';
-import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, Row, Sheet, TimeField, Toggle, palette } from './ui';
+import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, Page, QrCode, Row, Sheet, TimeField, Toggle, palette } from './ui';
 
 const withoutPackage = { id: '', label: 'بدون باقة — جلسات منفردة' };
 const maritalOptions = [{ id: '', label: 'غير محدد' }, ...MARITAL_STATUSES];
@@ -48,7 +49,7 @@ function BookingVoiceCard({ b }) {
 }
 
 export function Booking({ router }) {
-  const b = useBooking(router, { allowWhatsAppFallback: true, apiBaseUrl: PORTAL_BASE_URL });
+  const b = useBooking(router, { allowWhatsAppFallback: true, apiBaseUrl: APP_BASE_URL });
   const [step, setStep] = useState(0);
   const [validation, setValidation] = useState('');
   const steps = ['المريض', 'الخدمة والموعد', 'الدفع والتأكيد'];
@@ -206,7 +207,11 @@ function patientInfo(item) {
   return { name, phone, total, completed, remaining, realPhone, packageName: item.packageName || item.activePackageName };
 }
 
-const PORTAL_BASE_URL = 'https://shafyphysioreceptionweb.vercel.app';
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+const APP_BASE_URL = PATIENT_PORTAL_BASE_URL;
 
 const patientFilters = [
   { id: 'all', label: 'الكل' },
@@ -309,24 +314,22 @@ export function Patients({ router }) {
   });
   const total = p.patients ? p.patients.length : p.filtered.length;
   const qrInfo = qrPatient ? patientInfo(qrPatient) : null;
-  const qrPortalUrl = qrPatient ? `${PORTAL_BASE_URL}/patient-portal/${qrPatient.id}` : '';
-  const qrImageUrl = qrPortalUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrPortalUrl)}`
-    : '';
+  const qrPortalUrl = getPatientPortalUrl(qrPatient?.id);
 
   async function handlePrintQrCard() {
     if (!qrPatient || !qrInfo) return;
     try {
+      const svg = await getQrSvg(qrPortalUrl);
       await Print.printAsync({
         html: `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
           body{font-family:sans-serif;text-align:center;padding:24px;color:#0f172a}
           .card{max-width:340px;margin:0 auto;border:2px solid #7c3aed;border-radius:18px;padding:22px}
-          img{width:190px;height:190px;margin:14px auto;display:block}
+          .qr svg{width:190px;height:190px;margin:14px auto;display:block}
           h2{margin:0 0 6px;color:#5b21b6} p{margin:4px 0;font-size:13px;color:#475569}
         </style></head><body><div class="card">
           <h2>بوابة التمارين المنزلية</h2>
-          <p><strong>${qrInfo.name}</strong></p>
-          <img src="${qrImageUrl}" />
+          <p><strong>${escapeHtml(qrInfo.name)}</strong></p>
+          <div class="qr">${svg}</div>
           <p>امسح الكود بكاميرا الموبايل لمتابعة تمارينك اليومية وتسجيل إنجازك مباشرة بدون تسجيل دخول</p>
         </div></body></html>`,
       });
@@ -383,10 +386,7 @@ export function Patients({ router }) {
         <Sheet title={`QR بوابة المريض — ${qrInfo.name}`} close={() => setQrPatient(null)}>
           <Page>
             <Card style={{ alignItems: 'center', gap: 12 }}>
-              <Image
-                source={{ uri: qrImageUrl }}
-                style={{ width: 210, height: 210, borderRadius: 14, backgroundColor: '#f8fafc' }}
-              />
+              <QrCode value={qrPortalUrl} size={210} />
               <Copy kind="heading" style={{ textAlign: 'center' }}>{qrInfo.name}</Copy>
               <Copy kind="muted" style={{ textAlign: 'center' }}>
                 يمسح المريض الكود بكاميرا الموبايل لفتح تمارينه المنزلية وتسجيل التزامه اليومي بدون تسجيل دخول.

@@ -1,3 +1,4 @@
+require('../scripts/ensure-wapilot-defaults.cjs');
 const path = require('node:path');
 const { getDefaultConfig } = require('expo/metro-config');
 
