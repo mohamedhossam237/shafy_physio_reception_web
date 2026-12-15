@@ -336,3 +336,46 @@ html[data-theme="dark"] canvas,
 html[data-theme="dark"] .no-dark-invert {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* ==========================================================================
+   Calm grouped sidebar and quiet header
+   ========================================================================== */
+.side-brand { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 16px 10px; }
+.side-brand-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.side-logo { position: relative; flex-shrink: 0; width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
+button.side-logo { cursor: pointer; }
+.side-logo img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
+.side-logo-edit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ffffff; background: rgba(15, 23, 42, 0.55); opacity: 0; transition: opacity 0.15s ease; }
+.side-logo:hover .side-logo-edit, .side-logo:focus-visible .side-logo-edit, .side-logo-edit.busy { opacity: 1; }
+.side-title { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.95rem; font-weight: 800; line-height: 1.3; color: #0f172a; }
+.side-subtitle { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.7rem; font-weight: 600; color: #94a3b8; }
+.side-nav { flex: 1; overflow-y: auto; padding: 6px 12px 16px; }
+.side-group { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; }
+.side-group:first-child { margin-top: 4px; }
+.side-group-title { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 2px 10px 4px; background: none; border: 0; font-family: inherit; font-size: 0.7rem; font-weight: 800; text-align: right; color: #94a3b8; }
+button.side-group-title { cursor: pointer; }
+button.side-group-title:hover { color: #475569; }
+.side-group-title svg { transition: transform 0.2s ease; }
+.side-group-title[aria-expanded="true"] svg { transform: rotate(180deg); }
+.side-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px 10px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; color: #475569; text-decoration: none; transition: background 0.15s ease, color 0.15s ease; }
+.side-item svg { flex-shrink: 0; color: #94a3b8; }
+.side-item:hover { background: #f8fafc; color: #0f172a; }
+.side-item.active { background: #f5f3ff; color: #5b21b6; font-weight: 800; }
+.side-item.active svg { color: #5b21b6; }
+.side-footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid #f1f5f9; }
+.side-avatar { flex-shrink: 0; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; background: #f5f3ff; color: #5b21b6; font-weight: 800; }
+.side-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.side-user { flex: 1; min-width: 0; }
+.side-user-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.82rem; font-weight: 800; color: #0f172a; }
+.side-logout { flex-shrink: 0; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 10px; color: #94a3b8; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.side-logout:hover { background: #fef2f2; color: #b91c1c; }
+.reception-sidebar { width: 256px; }
+.main-content-wrapper { margin-right: 256px; }
+@media (max-width: 1024px) { .main-content-wrapper { margin-right: 0 !important; } }
+@media print { details::details-content { content-visibility: visible !important; display: block !important; } details > summary { display: none; } }
+.rx-title { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.05rem; font-weight: 900; color: #0f172a; }
+.rx-action { padding: 9px 14px; font-size: 0.82rem; white-space: nowrap; }
+.app-header { height: 64px; gap: 10px; }
+@media (max-width: 640px) { .rx-action span { display: none; } .rx-action { padding: 9px 11px; } }
+.header-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; background: transparent; border: 1px solid #e2e8f0; border-radius: 11px; color: #64748b; cursor: pointer; }
+.header-icon-btn:hover { background: #f8fafc; color: #0f172a; }

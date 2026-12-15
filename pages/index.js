@@ -70,6 +70,337 @@ export default function ReceptionHomeDashboard() {
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        {/* Today's Appointments & Live Waiting Room Queue */}
+        <div className="glass-panel" style={{ padding: '22px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '14px',
+              marginBottom: '18px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Activity size={20} color="#7c3aed" />
+              <div>
+                <h3 style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+                  طابور مواعيد وجلسات اليوم ({filteredAppointments.length})
+                </h3>
+                <p style={{ fontSize: '0.78rem', color: '#64748b', margin: 0, fontWeight: 600 }}>
+                  أي تحديث لحالة حضور المريض هنا يظهر لحظياً على شاشة الأخصائي المعالج (الويب والموبايل)
+                </p>
+              </div>
+            </div>
+
+            {/* Filters */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ position: 'relative', minWidth: '220px' }}>
+                <Search
+                  size={16}
+                  color="#94a3b8"
+                  style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)' }}
+                />
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="بحث باسم المريض أو الهاتف..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{ paddingRight: '36px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
+                />
+              </div>
+
+              <select
+                className="form-input"
+                value={selectedDoctorFilter}
+                onChange={(e) => setSelectedDoctorFilter(e.target.value)}
+                style={{ width: 'auto', minWidth: '180px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
+              >
+                <option value="all">جميع أخصائيي المركز ({centerDoctors.length})</option>
+                {centerDoctors.map((docItem) => (
+                  <option key={docItem.uid || docItem.id} value={docItem.uid || docItem.id}>
+                    {docItem.name_ar || docItem.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="form-input"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                style={{ width: 'auto', minWidth: '145px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
+              >
+                <option value="all">كل الحالات</option>
+                <option value="pending">قيد الانتظار</option>
+                <option value="confirmed">حجز مؤكد</option>
+                <option value="arrived">حضر بالاستقبال</option>
+                <option value="in_progress">في الجلسة الآن</option>
+                <option value="completed">جلسة مكتملة</option>
+                <option value="cancelled">ملغي</option>
+              </select>
+            </div>
+          </div>
+
+          {loading ? (
+            <div style={{ padding: '44px', textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
+              جاري تحميل مواعيد اليوم وطابور الاستقبال...
+            </div>
+          ) : filteredAppointments.length === 0 ? (
+            <div style={{ padding: '48px 20px', textAlign: 'center' }}>
+              <Calendar size={44} color="#cbd5e1" style={{ margin: '0 auto 10px' }} />
+              <h4 style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
+                لا توجد مواعيد مسجلة اليوم مطابقة للفلتر
+              </h4>
+              <p style={{ fontSize: '0.84rem', color: '#64748b', marginTop: '4px', marginBottom: '16px' }}>
+                يمكنك إضافة حجز جديد للمريض وربطه بالأخصائي المعالج والغرفة الآن.
+              </p>
+              <Link href="/appointments/new" className="btn btn-primary">
+                <Plus size={18} />
+                <span>حجز موعد / جلسة جديدة</span>
+              </Link>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {filteredAppointments.map((appt) => {
+                const stInfo = getStatusInfo(appt.status);
+                const cost =
+                  Number(
+                    appt.paidAmount ??
+                      appt.totalCost ??
+                      appt.fees ??
+                      appt.packagePrice ??
+                      appt.sessionPrice ??
+                      0
+                  ) || 0;
+                const isPaid = appt.paid === true || appt.paymentStatus === 'paid';
+
+                return (
+                  <div
+                    key={appt.id}
+                    style={{
+                      padding: '16px 18px',
+                      borderRadius: '16px',
+                      border: `1.5px solid ${stInfo.border}`,
+                      background: appt.status === 'arrived' ? '#f5f3ff' : '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '14px',
+                    }}
+                  >
+                    {/* Right Info */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 300px' }}>
+                      <div
+                        style={{
+                          width: '50px',
+                          height: '50px',
+                          borderRadius: '14px',
+                          background: stInfo.bg,
+                          color: stInfo.text,
+                          border: `1px solid ${stInfo.border}`,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 900,
+                          fontSize: '0.78rem',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Clock size={15} />
+                        <span>{format12h(appt.time)}</span>
+                      </div>
+
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '1.02rem', fontWeight: 900, color: '#0f172a' }}>
+                            {appt.patientName || 'مريض'}
+                          </span>
+                          <span
+                            style={{
+                              padding: '3px 10px',
+                              borderRadius: '999px',
+                              background: stInfo.bg,
+                              color: stInfo.text,
+                              border: `1px solid ${stInfo.border}`,
+                              fontSize: '0.72rem',
+                              fontWeight: 900,
+                            }}
+                          >
+                            ● {stInfo.label}
+                          </span>
+                          {isPaid ? (
+                            <span className="badge badge-emerald">✓ خالص ({formatCurrency(cost)})</span>
+                          ) : cost > 0 ? (
+                            <span className="badge badge-amber">غير محصل ({formatCurrency(cost)})</span>
+                          ) : null}
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '14px',
+                            flexWrap: 'wrap',
+                            marginTop: '6px',
+                            fontSize: '0.8rem',
+                            color: '#475569',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#5b21b6' }}>
+                            <Stethoscope size={14} />
+                            <span>{appt.doctorName || 'أخصائي المركز'}</span>
+                          </span>
+                          {appt.assignedRoom && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f766e' }}>
+                              <DoorOpen size={14} />
+                              <span>{appt.assignedRoom}</span>
+                            </span>
+                          )}
+                          <span>📋 {appt.packageName || appt.bookingTypeLabel || 'جلسة علاج طبيعي'}</span>
+                          {(appt.patientPhone || appt.patientMobile) && (
+                            <span style={{ direction: 'ltr' }}>
+                              📞 {appt.patientPhone || appt.patientMobile}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Left Receptionist Quick Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {appt.status !== 'arrived' &&
+                        appt.status !== 'in_progress' &&
+                        appt.status !== 'completed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleQuickStatusUpdate(appt, 'arrived')}
+                            disabled={savingAction}
+                            style={{
+                              padding: '8px 13px',
+                              borderRadius: '10px',
+                              border: '1px solid #c7d2fe',
+                              background: '#e0e7ff',
+                              color: '#3730a3',
+                              fontWeight: 900,
+                              fontSize: '0.78rem',
+                              cursor: 'pointer',
+                              fontFamily: 'inherit',
+                            }}
+                          >
+                            👋 تسجيل حضور بالاستقبال
+                          </button>
+                        )}
+
+                      {appt.status === 'arrived' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleQuickStatusUpdate(
+                              appt,
+                              'in_progress',
+                              appt.assignedRoom || centerRooms[0]?.name
+                            )
+                          }
+                          disabled={savingAction}
+                          style={{
+                            padding: '8px 13px',
+                            borderRadius: '10px',
+                            border: '1px solid #99f6e4',
+                            background: '#ccfbf1',
+                            color: '#0f766e',
+                            fontWeight: 900,
+                            fontSize: '0.78rem',
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                          }}
+                        >
+                          🚪 إدخال للغرفة وبدء الجلسة
+                        </button>
+                      )}
+
+                      {(!appt.status || appt.status === 'pending') && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickStatusUpdate(appt, 'confirmed')}
+                          disabled={savingAction}
+                          style={{
+                            padding: '8px 12px',
+                            borderRadius: '10px',
+                            border: '1px solid #86efac',
+                            background: '#dcfce7',
+                            color: '#166534',
+                            fontWeight: 800,
+                            fontSize: '0.78rem',
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                          }}
+                        >
+                          ✓ تأكيد الموعد
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReceiptModal(appt)}
+                        style={{
+                          padding: '8px 12px',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          color: '#0f172a',
+                          fontWeight: 800,
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        <CreditCard size={14} color="#7c3aed" />
+                        <span>{isPaid ? 'الإيصال والغرفة' : 'تحصيل وإيصال'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSendWhatsAppManual(appt)}
+                        style={{
+                          padding: '8px 11px',
+                          borderRadius: '10px',
+                          border: '1px solid #bbf7d0',
+                          background: '#f0fdf4',
+                          color: '#15803d',
+                          fontWeight: 800,
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          fontFamily: 'inherit',
+                        }}
+                        title="إرسال رسالة واتساب للمريض"
+                      >
+                        <MessageCircle size={14} />
+                        <span>واتساب</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <details>
+          <summary className="glass-panel" style={{ cursor: 'pointer', padding: '14px 20px', fontWeight: 900, color: '#0f172a' }}>
+            تنبيهات المتابعة وأدوات الاستقبال (تسجيل الوصول، واتساب، الإيصالات، QR)
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: '16px' }}>
         {/* Drop-off & Renewal Alerts for Reception */}
         <DropOffAlertsCard
           centerId={profile?.center_id || profile?.centerId || profile?.clinicId}
@@ -84,7 +415,14 @@ export default function ReceptionHomeDashboard() {
           appointments={filteredAppointments || []}
           onRefreshAppointments={loadTodayAppointments}
         />
+          </div>
+        </details>
 
+        <details>
+          <summary className="glass-panel" style={{ cursor: 'pointer', padding: '14px 20px', fontWeight: 900, color: '#0f172a' }}>
+            إحصائيات اليوم والاختصارات
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginTop: '16px' }}>
         {/* Shafy Assistant Style Hero Header */}
         <div
           style={{
@@ -575,332 +913,8 @@ export default function ReceptionHomeDashboard() {
             </Link>
           </div>
         </div>
-
-        {/* Today's Appointments & Live Waiting Room Queue */}
-        <div className="glass-panel" style={{ padding: '22px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '14px',
-              marginBottom: '18px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Activity size={20} color="#7c3aed" />
-              <div>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>
-                  طابور مواعيد وجلسات اليوم ({filteredAppointments.length})
-                </h3>
-                <p style={{ fontSize: '0.78rem', color: '#64748b', margin: 0, fontWeight: 600 }}>
-                  أي تحديث لحالة حضور المريض هنا يظهر لحظياً على شاشة الأخصائي المعالج (الويب والموبايل)
-                </p>
-              </div>
-            </div>
-
-            {/* Filters */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <div style={{ position: 'relative', minWidth: '220px' }}>
-                <Search
-                  size={16}
-                  color="#94a3b8"
-                  style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)' }}
-                />
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="بحث باسم المريض أو الهاتف..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ paddingRight: '36px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
-                />
-              </div>
-
-              <select
-                className="form-input"
-                value={selectedDoctorFilter}
-                onChange={(e) => setSelectedDoctorFilter(e.target.value)}
-                style={{ width: 'auto', minWidth: '180px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
-              >
-                <option value="all">جميع أخصائيي المركز ({centerDoctors.length})</option>
-                {centerDoctors.map((docItem) => (
-                  <option key={docItem.uid || docItem.id} value={docItem.uid || docItem.id}>
-                    {docItem.name_ar || docItem.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="form-input"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                style={{ width: 'auto', minWidth: '145px', paddingTop: '8px', paddingBottom: '8px', fontSize: '0.82rem' }}
-              >
-                <option value="all">كل الحالات</option>
-                <option value="pending">قيد الانتظار</option>
-                <option value="confirmed">حجز مؤكد</option>
-                <option value="arrived">حضر بالاستقبال</option>
-                <option value="in_progress">في الجلسة الآن</option>
-                <option value="completed">جلسة مكتملة</option>
-                <option value="cancelled">ملغي</option>
-              </select>
-            </div>
           </div>
-
-          {loading ? (
-            <div style={{ padding: '44px', textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
-              جاري تحميل مواعيد اليوم وطابور الاستقبال...
-            </div>
-          ) : filteredAppointments.length === 0 ? (
-            <div style={{ padding: '48px 20px', textAlign: 'center' }}>
-              <Calendar size={44} color="#cbd5e1" style={{ margin: '0 auto 10px' }} />
-              <h4 style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
-                لا توجد مواعيد مسجلة اليوم مطابقة للفلتر
-              </h4>
-              <p style={{ fontSize: '0.84rem', color: '#64748b', marginTop: '4px', marginBottom: '16px' }}>
-                يمكنك إضافة حجز جديد للمريض وربطه بالأخصائي المعالج والغرفة الآن.
-              </p>
-              <Link href="/appointments/new" className="btn btn-primary">
-                <Plus size={18} />
-                <span>حجز موعد / جلسة جديدة</span>
-              </Link>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {filteredAppointments.map((appt) => {
-                const stInfo = getStatusInfo(appt.status);
-                const cost =
-                  Number(
-                    appt.paidAmount ??
-                      appt.totalCost ??
-                      appt.fees ??
-                      appt.packagePrice ??
-                      appt.sessionPrice ??
-                      0
-                  ) || 0;
-                const isPaid = appt.paid === true || appt.paymentStatus === 'paid';
-
-                return (
-                  <div
-                    key={appt.id}
-                    style={{
-                      padding: '16px 18px',
-                      borderRadius: '16px',
-                      border: `1.5px solid ${stInfo.border}`,
-                      background: appt.status === 'arrived' ? '#f5f3ff' : '#ffffff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap',
-                      gap: '14px',
-                    }}
-                  >
-                    {/* Right Info */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 300px' }}>
-                      <div
-                        style={{
-                          width: '50px',
-                          height: '50px',
-                          borderRadius: '14px',
-                          background: stInfo.bg,
-                          color: stInfo.text,
-                          border: `1px solid ${stInfo.border}`,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 900,
-                          fontSize: '0.78rem',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Clock size={15} />
-                        <span>{format12h(appt.time)}</span>
-                      </div>
-
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '1.02rem', fontWeight: 900, color: '#0f172a' }}>
-                            {appt.patientName || 'مريض'}
-                          </span>
-                          <span
-                            style={{
-                              padding: '3px 10px',
-                              borderRadius: '999px',
-                              background: stInfo.bg,
-                              color: stInfo.text,
-                              border: `1px solid ${stInfo.border}`,
-                              fontSize: '0.72rem',
-                              fontWeight: 900,
-                            }}
-                          >
-                            ● {stInfo.label}
-                          </span>
-                          {isPaid ? (
-                            <span className="badge badge-emerald">✓ خالص ({formatCurrency(cost)})</span>
-                          ) : cost > 0 ? (
-                            <span className="badge badge-amber">غير محصل ({formatCurrency(cost)})</span>
-                          ) : null}
-                        </div>
-
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '14px',
-                            flexWrap: 'wrap',
-                            marginTop: '6px',
-                            fontSize: '0.8rem',
-                            color: '#475569',
-                            fontWeight: 700,
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#5b21b6' }}>
-                            <Stethoscope size={14} />
-                            <span>{appt.doctorName || 'أخصائي المركز'}</span>
-                          </span>
-                          {appt.assignedRoom && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#0f766e' }}>
-                              <DoorOpen size={14} />
-                              <span>{appt.assignedRoom}</span>
-                            </span>
-                          )}
-                          <span>📋 {appt.packageName || appt.bookingTypeLabel || 'جلسة علاج طبيعي'}</span>
-                          {(appt.patientPhone || appt.patientMobile) && (
-                            <span style={{ direction: 'ltr' }}>
-                              📞 {appt.patientPhone || appt.patientMobile}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Left Receptionist Quick Actions */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      {appt.status !== 'arrived' &&
-                        appt.status !== 'in_progress' &&
-                        appt.status !== 'completed' && (
-                          <button
-                            type="button"
-                            onClick={() => handleQuickStatusUpdate(appt, 'arrived')}
-                            disabled={savingAction}
-                            style={{
-                              padding: '8px 13px',
-                              borderRadius: '10px',
-                              border: '1px solid #c7d2fe',
-                              background: '#e0e7ff',
-                              color: '#3730a3',
-                              fontWeight: 900,
-                              fontSize: '0.78rem',
-                              cursor: 'pointer',
-                              fontFamily: 'inherit',
-                            }}
-                          >
-                            👋 تسجيل حضور بالاستقبال
-                          </button>
-                        )}
-
-                      {appt.status === 'arrived' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleQuickStatusUpdate(
-                              appt,
-                              'in_progress',
-                              appt.assignedRoom || centerRooms[0]?.name
-                            )
-                          }
-                          disabled={savingAction}
-                          style={{
-                            padding: '8px 13px',
-                            borderRadius: '10px',
-                            border: '1px solid #99f6e4',
-                            background: '#ccfbf1',
-                            color: '#0f766e',
-                            fontWeight: 900,
-                            fontSize: '0.78rem',
-                            cursor: 'pointer',
-                            fontFamily: 'inherit',
-                          }}
-                        >
-                          🚪 إدخال للغرفة وبدء الجلسة
-                        </button>
-                      )}
-
-                      {(!appt.status || appt.status === 'pending') && (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickStatusUpdate(appt, 'confirmed')}
-                          disabled={savingAction}
-                          style={{
-                            padding: '8px 12px',
-                            borderRadius: '10px',
-                            border: '1px solid #86efac',
-                            background: '#dcfce7',
-                            color: '#166534',
-                            fontWeight: 800,
-                            fontSize: '0.78rem',
-                            cursor: 'pointer',
-                            fontFamily: 'inherit',
-                          }}
-                        >
-                          ✓ تأكيد الموعد
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenReceiptModal(appt)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: '10px',
-                          border: '1px solid #cbd5e1',
-                          background: '#f8fafc',
-                          color: '#0f172a',
-                          fontWeight: 800,
-                          fontSize: '0.78rem',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          fontFamily: 'inherit',
-                        }}
-                      >
-                        <CreditCard size={14} color="#7c3aed" />
-                        <span>{isPaid ? 'الإيصال والغرفة' : 'تحصيل وإيصال'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSendWhatsAppManual(appt)}
-                        style={{
-                          padding: '8px 11px',
-                          borderRadius: '10px',
-                          border: '1px solid #bbf7d0',
-                          background: '#f0fdf4',
-                          color: '#15803d',
-                          fontWeight: 800,
-                          fontSize: '0.78rem',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          fontFamily: 'inherit',
-                        }}
-                        title="إرسال رسالة واتساب للمريض"
-                      >
-                        <MessageCircle size={14} />
-                        <span>واتساب</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        </details>
       </div>
 
       {/* Payment Collection, Room Assignment & Receipt Modal */}

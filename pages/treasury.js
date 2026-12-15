@@ -257,7 +257,13 @@ export default function ReceptionTreasuryPage() {
               مقبوضات نقدية ({formatCurrency(summary.cashIncome)}) - مصروفات ({formatCurrency(summary.cashExpense)})
             </div>
           </div>
+        </div>
 
+        <details>
+          <summary style={{ cursor: 'pointer', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', padding: '4px 2px' }}>
+            المدفوعات الرقمية وصافي الوردية والخصومات
+          </summary>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginTop: '12px' }}>
           {/* Card 4: Digital Payments Total */}
           <div
             className="glass-panel"
@@ -335,7 +341,8 @@ export default function ReceptionTreasuryPage() {
               {summary.discountedCountToday} حالة تم تطبيق خصم لها
             </div>
           </div>
-        </div>
+          </div>
+        </details>
 
         {/* Filter Bar & Search */}
         <div
