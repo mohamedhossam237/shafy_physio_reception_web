@@ -253,44 +253,45 @@ export default function BookNewAppointmentPage() {
             </div>
           </div>
 
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '12px' }}>
+            <div className="form-group">
+              <label className="form-label">السن</label>
+              <input type="number" min="0" max="120" className="form-input" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">الوظيفة</label>
+              <input type="text" className="form-input" value={patientOccupation} onChange={(e) => setPatientOccupation(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label className="form-label">الحالة الاجتماعية</label>
+              <select className="form-input" value={patientMaritalStatus} onChange={(e) => setPatientMaritalStatus(e.target.value)}>
+                <option value="">— غير محدد —</option>
+                {MARITAL_STATUSES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">صلة القرابة بصاحب الرقم</label>
+              <select className="form-input" value={familyRelation} onChange={(e) => setFamilyRelation(e.target.value)}>
+                {FAMILY_RELATIONS.map((rel) => (
+                  <option key={rel.id} value={rel.id}>{rel.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginTop: '12px' }}>
+            <label className="form-label">العنوان</label>
+            <input type="text" className="form-input" value={patientAddress} onChange={(e) => setPatientAddress(e.target.value)} />
+          </div>
+
           <details style={{ marginTop: '12px' }}>
             <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: '0.84rem', color: '#64748b' }}>
-              بيانات إضافية (اختياري)
+              التشخيص / الشكوى (اختياري)
             </summary>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '12px' }}>
-              <div className="form-group">
-                <label className="form-label">السن</label>
-                <input type="number" min="0" max="120" className="form-input" value={patientAge} onChange={(e) => setPatientAge(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">الوظيفة</label>
-                <input type="text" className="form-input" value={patientOccupation} onChange={(e) => setPatientOccupation(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">الحالة الاجتماعية</label>
-                <select className="form-input" value={patientMaritalStatus} onChange={(e) => setPatientMaritalStatus(e.target.value)}>
-                  <option value="">— غير محدد —</option>
-                  {MARITAL_STATUSES.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">صلة القرابة بصاحب الرقم</label>
-                <select className="form-input" value={familyRelation} onChange={(e) => setFamilyRelation(e.target.value)}>
-                  {FAMILY_RELATIONS.map((rel) => (
-                    <option key={rel.id} value={rel.id}>{rel.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label className="form-label">العنوان</label>
-                <input type="text" className="form-input" value={patientAddress} onChange={(e) => setPatientAddress(e.target.value)} />
-              </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label className="form-label">التشخيص / الشكوى</label>
-                <input type="text" className="form-input" value={diagnosisOrReason} onChange={(e) => setDiagnosisOrReason(e.target.value)} />
-              </div>
+            <div className="form-group" style={{ marginTop: '10px' }}>
+              <input type="text" className="form-input" value={diagnosisOrReason} onChange={(e) => setDiagnosisOrReason(e.target.value)} />
             </div>
           </details>
         </div>
