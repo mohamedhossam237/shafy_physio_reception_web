@@ -10,7 +10,8 @@ import { Booking, Patients, PatientRegistration } from './patients';
 import { DailyReport, Treasury, Team } from './operations';
 import { Exercises } from './exercises';
 import { Nutrition } from './nutrition';
-import { useBookingAlerts } from './notifications';
+import { sendTestNotification, useBookingAlerts } from './notifications';
+import { AssistantButton } from './assistant';
 import { Splash } from './splash';
 import { APP_VERSION, checkForAppUpdate } from './updates';
 import {
@@ -215,6 +216,7 @@ function Reception() {
           ? <Page><Empty>{nutritionMessages[nutritionAccess]}</Empty></Page>
           : <Screen key={`${route.path}:${stack.length}:${route.path === '/nutrition' ? centerId : ''}`} router={router} />}
       </View>
+      {!hasBack && <AssistantButton router={router} />}
       <View style={styles.tabs} accessibilityLabel="أقسام شافي">
         {tabs.map(tab => {
           if (tab.fab) {
@@ -286,13 +288,13 @@ function Reception() {
           <Page
             items={alerts.alerts}
             keyExtractor={item => item.key}
-            empty={<Empty>لا توجد تنبيهات جديدة منذ فتح التطبيق. ستصلك هنا وعلى الهاتف الحجوزات الجديدة والإلغاءات فور حدوثها.</Empty>}
+            empty={<Empty>لا توجد تنبيهات جديدة. تصلك هنا وعلى الهاتف الحجوزات والإلغاءات وآراء المرضى طالما التطبيق مفتوح أو في الخلفية.</Empty>}
             renderItem={({ item }) => (
               <Pressable accessibilityRole="button" onPress={() => openSection(item.path)}>
                 <Card>
                   <Row style={styles.alertRow}>
                     <View style={[styles.alertIcon, item.kind === 'cancelled' && styles.alertIconDanger]}>
-                      <Icon name={item.kind === 'cancelled' ? 'close-circle-outline' : 'calendar-outline'} color={item.kind === 'cancelled' ? palette.danger : palette.accent} />
+                      <Icon name={item.kind === 'cancelled' ? 'close-circle-outline' : item.kind === 'feedback' ? 'chatbubble-ellipses-outline' : 'calendar-outline'} color={item.kind === 'cancelled' ? palette.danger : palette.accent} />
                     </View>
                     <View style={styles.heading}>
                       <Copy kind="label">{item.title}</Copy>
@@ -307,7 +309,13 @@ function Reception() {
             <Row>
               <Action compact icon="notifications-outline" onPress={() => openSection('/notifications')}>الحجوزات المعلقة</Action>
               {alerts.alerts.length > 0 && <Action compact tone="ghost" icon="trash-outline" onPress={alerts.clear}>مسح التنبيهات</Action>}
+              <Action compact tone="ghost" icon="volume-high-outline" onPress={async () => {
+                if (!await sendTestNotification()) Linking.openSettings();
+              }}>تنبيه تجريبي</Action>
             </Row>
+            {!alerts.allowed && (
+              <Action tone="danger" icon="settings-outline" onPress={() => Linking.openSettings()}>الإشعارات مقفولة — فعّلها من إعدادات الموبايل</Action>
+            )}
           </Page>
         </Sheet>
       )}

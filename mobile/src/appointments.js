@@ -9,6 +9,7 @@ import { format12h, formatCurrency, getStatusInfo, getTodayString } from '../../
 import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, More, Page, Row, SectionTitle, Sheet, Stat, palette } from './ui';
 import { allDoctors, allStatuses, appointmentStatuses, doctorOptions, printReport, roomOptions } from './reception';
 import { MobileReceptionPowerCard, delayedPatients } from './MobileReceptionPowerCard';
+import { PatientFeedback } from './feedback';
 
 const nextStep = {
   pending: { status: 'confirmed', label: 'تأكيد الحجز', icon: 'checkmark-circle-outline' },
@@ -139,6 +140,7 @@ export function Dashboard({ router }) {
           </Row>
           <MobileReceptionPowerCard appointments={d.filteredAppointments || []} centerName={d.centerName} />
         </More>
+        <PatientFeedback />
         <SectionTitle action={<Action compact tone="ghost" icon="options-outline" onPress={() => setFilters(true)}>{d.selectedDoctorFilter === 'all' ? 'الأخصائي' : 'أخصائي محدد'}</Action>}>طابور اليوم</SectionTitle>
         <Field placeholder="ابحث بالمريض أو الهاتف أو الأخصائي" value={d.searchQuery} onChange={d.setSearchQuery} />
         <Chips options={statusChips(d.stats)} value={d.statusFilter} onChange={d.setStatusFilter} />

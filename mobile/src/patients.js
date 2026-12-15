@@ -11,7 +11,7 @@ import { usePatientRegistration } from '../../lib/reception/usePatientRegistrati
 import { PAYMENT_METHODS } from '../../lib/reception/finance';
 import { DEFAULT_TIME_SLOTS, FAMILY_RELATIONS, MARITAL_STATUSES, format12h, formatCurrency } from '../../lib/utils';
 import { DiscountFields } from './appointments';
-import { doctorOptions, packageOptions, roomOptions } from './reception';
+import { doctorOptions, packageOptions } from './reception';
 import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, More, Page, QrCode, Row, Sheet, TimeField, Toggle, palette } from './ui';
 
 const withoutPackage = { id: '', label: 'بدون باقة — جلسات منفردة' };
@@ -19,7 +19,6 @@ const maritalOptions = [{ id: '', label: 'غير محدد' }, ...MARITAL_STATUSE
 const paymentStatuses = [
   { id: 'paid', label: 'تم التحصيل الآن' },
   { id: 'unpaid', label: 'يدفع بعد الجلسة' },
-  { id: 'package', label: 'مخصوم من باقة سابقة' },
 ];
 
 // One-shot booking dictation: everything is said at once, then the AI parser
@@ -49,17 +48,11 @@ function BookingVoiceCard({ b }) {
 }
 
 export function Booking({ router }) {
-  const b = useBooking(router, { allowWhatsAppFallback: true, apiBaseUrl: APP_BASE_URL });
+  const b = useBooking(router, { allowWhatsAppFallback: true, apiBaseUrl: APP_BASE_URL, simpleSession: true });
   const [step, setStep] = useState(0);
   const [validation, setValidation] = useState('');
   const steps = ['المريض', 'الخدمة والموعد', 'الدفع والتأكيد'];
-  const serviceOptions = [
-    { id: '', label: 'الخدمة الافتراضية لنوع الحجز' },
-    ...b.centerServices.map(service => ({
-      id: service.id,
-      label: `${service.name} · ${service.category || 'خدمة'} · ${formatCurrency(service.price)}`,
-    })),
-  ];
+  const extraServices = b.centerServices.filter(service => service.status !== 'inactive');
 
   function next() {
     const message = step === 0 && !b.patientName.trim()
@@ -122,28 +115,13 @@ export function Booking({ router }) {
           <Field label="السن" value={b.patientAge} onChange={b.setPatientAge} keyboardType="number-pad" />
           <Field dictation label="الوظيفة" placeholder="مثال: مدرس، مهندس، ربة منزل" value={b.patientOccupation} onChange={b.setPatientOccupation} />
           <Choose label="الحالة الاجتماعية" value={b.patientMaritalStatus} options={maritalOptions} onChange={b.setPatientMaritalStatus} />
-          <Field dictation label="التشخيص أو سبب الزيارة" value={b.diagnosisOrReason} onChange={b.setDiagnosisOrReason} multiline />
+          <Field dictation label="التشخيص أو سبب الزيارة (اختياري)" value={b.diagnosisOrReason} onChange={b.setDiagnosisOrReason} multiline />
         </Card>
       )}
       {step === 1 && (
         <Card>
-          <Copy kind="heading">الخدمة والموعد</Copy>
-          <Choose
-            label="نوع الحجز" value={b.bookingType} options={b.bookingTypes}
-            onChange={id => b.handleSelectBookingType(b.bookingTypes.find(item => item.id === id))}
-          />
-          <Choose
-            label="خدمة المركز" value={b.selectedServiceId} options={serviceOptions} searchable
-            onChange={id => b.handleSelectService(b.centerServices.find(item => item.id === id) || null)}
-          />
-          {b.bookingType === 'package_session' && (
-            <Choose
-              label="الباقة" value={b.selectedPackageId} options={packageOptions(b.centerPackages)}
-              onChange={id => b.handleSelectPackage(b.centerPackages.find(item => item.id === id))}
-            />
-          )}
+          <Copy kind="heading">الأخصائي والموعد</Copy>
           <Choose label="الأخصائي" value={b.selectedDoctorId} options={doctorOptions(b.centerDoctors)} onChange={b.handleSelectDoctor} searchable />
-          <Choose label="الغرفة" value={b.assignedRoom} options={roomOptions(b.centerRooms)} onChange={b.setAssignedRoom} />
           <DateField value={b.date} onChange={b.setDate} future />
           <Choose
             label="الأوقات المقترحة" value={b.time} onChange={b.setTime}
@@ -165,8 +143,14 @@ export function Booking({ router }) {
           </Card>
           <Card>
             <Copy kind="heading">التحصيل المالي</Copy>
-            <Field label="رسوم الخدمة (ج.م)" value={b.sessionFee} onChange={b.setSessionFee} keyboardType="decimal-pad" />
-            <Field label="التكلفة الإضافية (ج.م)" value={b.extraCost} onChange={b.setExtraCost} keyboardType="decimal-pad" />
+            <Detail label="جلسة علاج طبيعي" value={formatCurrency(Number(b.sessionFee) || 0)} />
+            {extraServices.length > 0 && <Copy kind="muted">خدمات إضافية (لو محتاجة)</Copy>}
+            {extraServices.map(service => (
+              <Toggle
+                key={service.id} label={`${service.name} · ${formatCurrency(service.price)}`}
+                value={b.extraServiceIds.includes(service.id)} onChange={() => b.toggleExtraService(service)}
+              />
+            ))}
             <Choose label="حالة الدفع" options={paymentStatuses} value={b.paymentStatus} onChange={b.setPaymentStatus} />
             <Choose label="وسيلة الدفع" options={PAYMENT_METHODS} value={b.paymentMethod} onChange={b.setPaymentMethod} />
             <Toggle label="تطبيق خصم للمريض" value={b.hasDiscount} onChange={b.setHasDiscount} />
