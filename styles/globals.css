@@ -390,3 +390,31 @@ button.side-group-title:hover { color: #475569; }
   .booking-grid { grid-template-columns: minmax(0, 1fr); }
   .booking-grid .span2 { grid-column: span 1; }
 }
+
+/* Shafy Doctor AI mascot and assistant (same look as the mobile app) */
+.shafy-mascot-float { animation: shafyMascotFloat 4.5s ease-in-out infinite; }
+.shafy-mascot-arm { transform-box: view-box; transform-origin: 236px 232px; }
+.shafy-mascot-wave { animation: shafyMascotWave 2.4s ease-in-out infinite; }
+@keyframes shafyMascotFloat { 50% { transform: translateY(-6%); } }
+@keyframes shafyMascotWave { 0%, 60%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(-14deg); } 30% { transform: rotate(8deg); } }
+.shafy-ai-fab { position: fixed; left: 18px; bottom: 18px; z-index: 1130; width: 62px; height: 62px; border-radius: 50%; background: #ebf6fd; border: 2px solid #2563eb; box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.55); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; padding: 0; }
+.shafy-ai-fab:active { transform: scale(0.94); }
+.shafy-ai-panel { position: fixed; left: 18px; bottom: 92px; z-index: 1140; width: min(360px, calc(100vw - 36px)); height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; background: #ffffff; border: 1px solid #d6e6f7; border-radius: 20px; box-shadow: 0 24px 50px -18px rgba(15, 36, 84, 0.35); overflow: hidden; }
+.shafy-ai-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #e2e8f0; background: #ffffff; }
+.shafy-ai-title { font-size: 0.95rem; font-weight: 900; color: #0f172a; }
+.shafy-ai-sub { font-size: 0.75rem; font-weight: 700; color: #64748b; }
+.shafy-ai-close { width: 34px; height: 34px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.shafy-ai-thread { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #f7fbff; }
+.shafy-ai-row { display: flex; align-items: flex-end; gap: 6px; }
+.shafy-ai-bubble { max-width: 82%; padding: 9px 13px; border-radius: 18px; font-size: 0.88rem; font-weight: 600; line-height: 1.6; color: #0f172a; white-space: pre-wrap; }
+.shafy-ai-bot { background: #ffffff; border: 1px solid #e2e8f0; border-bottom-right-radius: 4px; }
+.shafy-ai-mine { align-self: flex-start; background: #2563eb; color: #ffffff; border-bottom-left-radius: 4px; }
+.shafy-ai-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 4px; }
+.shafy-ai-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-size: 0.76rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+.shafy-ai-chip:disabled { opacity: 0.5; cursor: default; }
+.shafy-ai-composer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid #e2e8f0; background: #ffffff; }
+.shafy-ai-composer input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: 999px; border: 1px solid #d6e6f7; background: #fbfdff; font-family: inherit; font-size: 0.9rem; outline: none; }
+.shafy-ai-composer input:focus { border-color: #2563eb; }
+.shafy-ai-composer button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: #2563eb; color: #ffffff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.shafy-ai-composer button:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .shafy-mascot-float, .shafy-mascot-wave { animation: none; } }

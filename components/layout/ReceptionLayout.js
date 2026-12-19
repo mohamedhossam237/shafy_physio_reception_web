@@ -27,6 +27,7 @@ import {
   Sun,
 } from 'lucide-react';
 import InstallAppButton from '@/components/common/InstallAppButton';
+import ShafyAiAssistant from '@/components/common/ShafyAiAssistant';
 import SidebarNav from './SidebarNav';
 
 // New booking and new patient live in the header buttons.
@@ -207,6 +208,8 @@ export default function ReceptionLayout({ children, title }) {
         {/* Page Body */}
         <main className="app-main">{children}</main>
       </div>
+
+      <ShafyAiAssistant />
     </div>
   );
 }
