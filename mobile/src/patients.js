@@ -126,7 +126,7 @@ export function Booking({ router }) {
           <Choose
             label="الأوقات المقترحة" value={b.time} onChange={b.setTime}
             options={DEFAULT_TIME_SLOTS.map(time => ({
-              id: time, label: format12h(time) + (b.bookedSlots.includes(time) ? ' · محجوز' : ''), disabled: b.bookedSlots.includes(time),
+              id: time, label: format12h(time) + (b.bookedSlots.includes(time) ? ' · محجوز' : b.sharedSlots.includes(time) ? ' · فيه حالة' : ''), disabled: b.bookedSlots.includes(time),
             }))}
           />
           <TimeField label="اختيار وقت آخر" value={b.time} onChange={b.setTime} />

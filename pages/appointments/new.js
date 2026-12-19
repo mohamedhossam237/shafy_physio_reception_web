@@ -68,6 +68,7 @@ export default function BookNewAppointmentPage() {
     time,
     setTime,
     bookedSlots,
+    sharedSlots,
     sessionFee,
     extraCost,
     extraServiceIds,
@@ -307,7 +308,7 @@ export default function BookNewAppointmentPage() {
               return (
                 <Chip key={slot} active={time === slot} disabled={isBooked} onClick={() => setTime(slot)}>
                   {format12h(slot)}
-                  {isBooked ? ' (محجوز)' : ''}
+                  {isBooked ? ' (محجوز)' : sharedSlots.includes(slot) ? ' (فيه حالة)' : ''}
                 </Chip>
               );
             })}
