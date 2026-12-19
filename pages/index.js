@@ -3,6 +3,8 @@ import ReceptionLayout from '@/components/layout/ReceptionLayout';
 import Link from 'next/link';
 import { Users, Calendar, Clock, Bell, TrendingUp, Search, UserPlus, Plus, Sparkles, Wallet, CheckCircle2, DoorOpen, MessageCircle, Printer, RefreshCw, CreditCard, X, Stethoscope, Activity, ShieldCheck } from 'lucide-react';
 import { formatCurrency, format12h, getStatusInfo } from '@/lib/utils';
+import { canMarkAbsent, lateLabel, lateMinutes } from '@/lib/reception/attendance';
+import { useNow } from '@/lib/reception/useNow';
 import { useDashboard } from '@/lib/reception/useDashboard';
 import DropOffAlertsCard from '@/components/patients/DropOffAlertsCard';
 import ReceptionLiveOpsSuite from '@/components/dashboard/ReceptionLiveOpsSuite';
@@ -39,6 +41,7 @@ export default function ReceptionHomeDashboard() {
     handleSendWhatsAppManual,
     activeDevicesInUse,
   } = useDashboard();
+  const now = useNow();
 
   return (
     <ReceptionLayout
@@ -138,6 +141,7 @@ export default function ReceptionHomeDashboard() {
                 <option value="arrived">حضر بالاستقبال</option>
                 <option value="in_progress">في الجلسة الآن</option>
                 <option value="completed">جلسة مكتملة</option>
+                <option value="no_show">متغيب</option>
                 <option value="cancelled">ملغي</option>
               </select>
             </div>
@@ -232,6 +236,9 @@ export default function ReceptionHomeDashboard() {
                           >
                             ● {stInfo.label}
                           </span>
+                          {lateMinutes(appt, now) > 0 && (
+                            <span className="badge badge-rose">{lateLabel(lateMinutes(appt, now))}</span>
+                          )}
                           {isPaid ? (
                             <span className="badge badge-emerald">✓ خالص ({formatCurrency(cost)})</span>
                           ) : cost > 0 ? (
@@ -295,6 +302,18 @@ export default function ReceptionHomeDashboard() {
                             👋 تسجيل حضور بالاستقبال
                           </button>
                         )}
+
+                      {canMarkAbsent(appt, now) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => handleQuickStatusUpdate(appt, 'no_show')}
+                          disabled={savingAction}
+                          style={{ padding: '8px 12px', fontSize: '0.78rem' }}
+                        >
+                          تسجيل متغيب
+                        </button>
+                      )}
 
                       {appt.status === 'arrived' && (
                         <button

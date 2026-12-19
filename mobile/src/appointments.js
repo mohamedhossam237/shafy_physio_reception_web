@@ -6,6 +6,8 @@ import { useNotifications } from '../../lib/reception/useNotifications';
 import { PAYMENT_METHODS } from '../../lib/reception/finance';
 import { calculateDiscountValues, PATIENT_DISCOUNT_REASONS } from '../../lib/discountService';
 import { format12h, formatCurrency, getStatusInfo, getTodayString } from '../../lib/utils';
+import { canMarkAbsent, lateLabel, lateMinutes } from '../../lib/reception/attendance';
+import { useNow } from '../../lib/reception/useNow';
 import { Action, Avatar, Badge, Card, Chips, Choose, Copy, DateField, Detail, Empty, Feedback, Field, Hero, Icon, IconButton, More, Page, Row, SectionTitle, Sheet, Stat, palette } from './ui';
 import { allDoctors, allStatuses, appointmentStatuses, doctorOptions, printReport, roomOptions } from './reception';
 import { MobileReceptionPowerCard, delayedPatients } from './MobileReceptionPowerCard';
@@ -16,9 +18,12 @@ const nextStep = {
   confirmed: { status: 'arrived', label: 'تسجيل الوصول', icon: 'log-in-outline' },
   arrived: { status: 'in_progress', label: 'بدء الجلسة', icon: 'play-circle-outline' },
   in_progress: { status: 'completed', label: 'إنهاء الجلسة', icon: 'flag-outline' },
+  no_show: { status: 'arrived', label: 'وصل متأخر', icon: 'log-in-outline' },
 };
 
-export function Visit({ appointment, children, compact, hideTime }) {
+export function Visit({ appointment, children, compact, hideTime, onAbsent }) {
+  const now = useNow();
+  const late = lateMinutes(appointment, now);
   const status = getStatusInfo(appointment.status);
   const phone = appointment.patientPhone || appointment.patientMobile;
   const value = appointment.totalCost ?? appointment.fees ?? appointment.sessionPrice ?? appointment.packagePrice;
@@ -33,6 +38,7 @@ export function Visit({ appointment, children, compact, hideTime }) {
       </Row>
       <Row style={styles.meta}>
         <Badge color={status.text} background={status.bg}>{status.label}</Badge>
+        {late > 0 && <Badge color="#b91c1c" background="#fee2e2">{lateLabel(late)}</Badge>}
         {!hideTime && <View style={styles.metaPill}><Icon name="time-outline" size={15} /><Copy kind="label" style={styles.metaText}>{format12h(appointment.time)}</Copy></View>}
         {appointment.date && appointment.date !== getTodayString() && (
           <View style={styles.metaPill}><Icon name="calendar-outline" size={15} /><Copy kind="label" style={styles.metaText}>{appointment.date}</Copy></View>
@@ -51,6 +57,9 @@ export function Visit({ appointment, children, compact, hideTime }) {
         </>
       )}
       {children}
+      {onAbsent && canMarkAbsent(appointment, now) && (
+        <Action compact icon="person-remove-outline" onPress={onAbsent}>تسجيل متغيب</Action>
+      )}
     </Card>
   );
 }
@@ -63,6 +72,7 @@ export function statusChips(stats) {
     { id: 'arrived', label: 'وصل' },
     { id: 'in_progress', label: 'في الجلسة' },
     { id: 'completed', label: 'مكتملة', count: stats?.completed },
+    { id: 'no_show', label: 'متغيب' },
     { id: 'cancelled', label: 'ملغاة' },
   ];
 }
@@ -99,7 +109,7 @@ export function Dashboard({ router }) {
         renderItem={({ item }) => {
           const step = nextStep[item.status || 'pending'];
           return (
-            <Visit appointment={item} compact>
+            <Visit appointment={item} compact onAbsent={() => d.handleQuickStatusUpdate(item, 'no_show')}>
               {step && (
                 <Action tone="primary" icon={step.icon} disabled={d.savingAction}
                   onPress={() => d.handleQuickStatusUpdate(item, step.status, step.status === 'in_progress' ? item.assignedRoom || d.centerRooms[0]?.name : undefined)}
@@ -287,7 +297,7 @@ function timeParts(time) {
   return { clock, period: rest.join(' ') };
 }
 
-export function ScheduleSlot({ item, onStep, onStatus, onDiscount, onFollowUp }) {
+export function ScheduleSlot({ item, onStep, onStatus, onDiscount, onFollowUp, onAbsent }) {
   const { clock, period } = timeParts(item.time);
   const info = getStatusInfo(item.status);
   const step = nextStep[item.status || 'pending'];
@@ -299,7 +309,7 @@ export function ScheduleSlot({ item, onStep, onStatus, onDiscount, onFollowUp })
         <View style={[styles.timeLine, { backgroundColor: info.border || palette.border }]} />
       </View>
       <View style={styles.fill}>
-        <Visit appointment={item} compact hideTime>
+        <Visit appointment={item} compact hideTime onAbsent={onAbsent}>
           <Row>
             {step && <Action compact tone="primary" icon={step.icon} onPress={() => onStep(step.status)}>{step.label}</Action>}
             <Action compact icon="swap-vertical-outline" onPress={onStatus}>الحالة</Action>
@@ -338,6 +348,7 @@ export function Schedule({ router }) {
           <ScheduleSlot
             item={item} onStep={status => s.handleStatusChange(item, status)} onStatus={() => setStatusFor(item)}
             onDiscount={() => s.handleOpenDiscountModal(item)} onFollowUp={() => s.handleScheduleFollowUp(item)}
+            onAbsent={() => s.handleStatusChange(item, 'no_show')}
           />
         )}
       >

@@ -59,7 +59,7 @@ function Assistant({ router, close }) {
     const { intent, term } = understand(question);
     if (d.loading && ['pending', 'queue', 'remind', 'income'].includes(intent)) return { reply: 'لسه بحمّل بيانات النهارده، جرّب تاني بعد لحظة.' };
     const today = d.filteredAppointments || [];
-    const open = today.filter(a => !['completed', 'cancelled', 'in_progress'].includes(a.status));
+    const open = today.filter(a => !['completed', 'cancelled', 'in_progress', 'no_show'].includes(a.status));
     if (intent === 'pending') return { reply: d.stats.pending ? `عندك ${d.stats.pending} حجز محتاج تأكيد.` : 'مفيش حجوزات معلقة دلوقتي.', actions: [{ label: 'افتح المعلقة', run: go('/notifications') }] };
     if (intent === 'queue') {
       return {

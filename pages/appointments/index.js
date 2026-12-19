@@ -3,6 +3,8 @@ import ReceptionLayout from '@/components/layout/ReceptionLayout';
 import Link from 'next/link';
 import { Search, Plus, MessageCircle, Tag, CheckCircle2 } from 'lucide-react';
 import { formatCurrency, format12h, getStatusInfo } from '@/lib/utils';
+import { canMarkAbsent, lateLabel, lateMinutes } from '@/lib/reception/attendance';
+import { useNow } from '@/lib/reception/useNow';
 import { sendOrOpenWhatsAppNotification } from '@/lib/wapilot';
 import { PATIENT_DISCOUNT_REASONS, calculateDiscountValues } from '@/lib/discountService';
 import { useSchedule } from '@/lib/reception/useSchedule';
@@ -45,6 +47,7 @@ export default function AppointmentsSchedulePage() {
     handleStatusChange,
     filtered,
   } = useSchedule();
+  const now = useNow();
 
   return (
     <ReceptionLayout
@@ -128,6 +131,7 @@ export default function AppointmentsSchedulePage() {
               <option value="arrived">حضر بالاستقبال</option>
               <option value="in_progress">جارية الآن</option>
               <option value="completed">مكتملة</option>
+              <option value="no_show">متغيب</option>
               <option value="cancelled">ملغي</option>
             </select>
           </div>
@@ -204,6 +208,9 @@ export default function AppointmentsSchedulePage() {
                         >
                           {st.label}
                         </span>
+                        {lateMinutes(appt, now) > 0 && (
+                          <span className="badge badge-rose">{lateLabel(lateMinutes(appt, now))}</span>
+                        )}
                         <span className="badge badge-blue">
                           {appt.date} • {format12h(appt.time)}
                         </span>
@@ -293,6 +300,17 @@ export default function AppointmentsSchedulePage() {
                         <span>{appt.hasDiscount ? 'تعديل الخصم' : 'خصم للمريض'}</span>
                       </button>
 
+                      {canMarkAbsent(appt, now) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => handleStatusChange(appt, 'no_show')}
+                          style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                        >
+                          تسجيل متغيب
+                        </button>
+                      )}
+
                       <select
                         className="form-input"
                         value={appt.status || 'pending'}
@@ -304,6 +322,7 @@ export default function AppointmentsSchedulePage() {
                         <option value="arrived">حضر بالاستقبال</option>
                         <option value="in_progress">في الجلسة الآن</option>
                         <option value="completed">جلسة مكتملة</option>
+                        <option value="no_show">متغيب</option>
                         <option value="cancelled">ملغي</option>
                       </select>
 
