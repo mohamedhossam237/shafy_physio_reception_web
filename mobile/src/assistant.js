@@ -2,7 +2,7 @@
 // phone and answered with the center's own data; anything else goes to the reception site's
 // AI route. Nothing is saved or sent without the receptionist tapping a button.
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useDashboard } from '../../lib/reception/useDashboard';
@@ -14,8 +14,7 @@ import { HIGH_PAIN } from '../../lib/patientFeedback';
 import { usePatientFeedback } from './feedback';
 import { understand } from './assistantIntents';
 import { Action, Chips, Copy, Icon, IconButton, Row, VoiceMic, palette } from './ui';
-
-const avatar = require('../assets/shafy-doctor-ai.png');
+import { DoctorMascot } from './DoctorMascot';
 
 const quick = [
   { id: 'طابور النهارده', label: 'طابور النهارده' },
@@ -30,7 +29,7 @@ export function AssistantButton({ router }) {
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel="مساعد شافي الذكي" onPress={() => setOpen(true)} style={styles.fab}>
-        <Image source={avatar} style={styles.fabImage} resizeMode="contain" />
+        <DoctorMascot size={42} float />
       </Pressable>
       {open && <Assistant router={router} close={() => setOpen(false)} />}
     </>
@@ -151,7 +150,7 @@ function Assistant({ router, close }) {
     <Modal visible animationType="slide" onRequestClose={close}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom', 'left', 'right']}>
         <Row style={styles.header}>
-          <Image source={avatar} style={styles.headerAvatar} resizeMode="cover" />
+          <DoctorMascot size={40} />
           <View style={styles.fill}>
             <Copy kind="heading">Shafy Doctor AI</Copy>
             <Copy kind="muted">{busy ? 'بيكتب…' : 'مساعد الاستقبال'}</Copy>
@@ -172,7 +171,7 @@ function Assistant({ router, close }) {
               </View>
             ) : (
               <View key={message.id} style={styles.botRow}>
-                <Image source={avatar} style={styles.botAvatar} resizeMode="cover" />
+                <DoctorMascot size={30} style={styles.botAvatar} />
                 <View style={[styles.bubble, styles.bot]}>
                   <Copy>{message.reply}</Copy>
                   {message.lines?.map((line, index) => <Copy key={index} style={styles.line}>{line}</Copy>)}
@@ -182,7 +181,7 @@ function Assistant({ router, close }) {
             )))}
             {busy && (
               <View style={styles.botRow}>
-                <Image source={avatar} style={styles.botAvatar} resizeMode="cover" />
+                <DoctorMascot size={30} style={styles.botAvatar} />
                 <View style={[styles.bubble, styles.bot]}><ActivityIndicator color={palette.accent} /></View>
               </View>
             )}
@@ -220,15 +219,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#ebf6fd', overflow: 'hidden', borderWidth: 2, borderColor: palette.accent, alignItems: 'center',
     justifyContent: 'center', elevation: 6, zIndex: 10,
   },
-  fabImage: { width: 58, height: 58 },
   fill: { flex: 1 },
   screen: { flex: 1, backgroundColor: palette.background },
   header: { flexWrap: 'nowrap', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: palette.surface, borderBottomWidth: 1, borderColor: palette.border },
-  headerAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#ebf6fd' },
   // direction is fixed so the assistant stays on the right and the receptionist on the left
   thread: { direction: 'ltr', padding: 14, gap: 10, flexGrow: 1, justifyContent: 'flex-end' },
   botRow: { flexDirection: 'row-reverse', alignItems: 'flex-end', gap: 6 },
-  botAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#ebf6fd' },
+  botAvatar: { alignSelf: 'flex-end' },
   bubble: { borderRadius: 18, paddingHorizontal: 13, paddingVertical: 9, gap: 6 },
   bot: { flexShrink: 1, maxWidth: '84%', backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderBottomRightRadius: 4 },
   mine: { alignSelf: 'flex-start', maxWidth: '82%', backgroundColor: palette.accent, borderBottomLeftRadius: 4 },
